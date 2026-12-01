@@ -215,11 +215,12 @@
       else if (x.tyyppi === "osio") body = '<label class="field"><span>Kuntoarvion rakennusosa</span><select data-a="kaosa"><option value="">Valitse</option>' +
         KAData.RYHMAT.map((r) => '<optgroup label="' + esc(r.nimi) + '">' + KAData.OSAT.filter((d) => d.r === r.id).map((d) => '<option value="' + d.id + '">' + esc(d.nimi) + "</option>").join("") + "</optgroup>").join("") + "</select></label>";
       else if (x.tyyppi === "kohta") body = '<label class="field"><span>Tutkimussuunnitelman kohta</span><select data-a="kohta">' + kohtaOptions() + "</select></label>";
+      else if (x.tyyppi === "tyyppikilpi") body = '<p style="margin:0">Kuvaa laitteen tyyppikilpi tai sanele merkki, malli ja valmistusvuosi. Tiedolla asennusta voi verrata valmistajan ohjeeseen. Paina OK, kun tyyppikilpi on kuvattu.</p>';
       else if (x.tyyppi === "kentta") body = '<div class="grid2">' + fieldHtml(x.f, h.kentat[x.f.k] != null ? h.kentat[x.f.k] : "", false, false) + "</div>";
       else if (x.tyyppi === "taulukko") body = tableHtml(x.f, false);
       const hint = x.f && window.FieldFill ? FieldFill.hint(x.f) : "";
       return '<div class="aukko-ed">' + body +
-        (hint ? '<p class="hint" style="margin:8px 0 0">Sanele esim. ”' + esc(hint) + "”</p>" : "") +
+        (hint || x.tyyppi === "tyyppikilpi" ? '<p class="hint" style="margin:8px 0 0">Sanele esim. ”' + esc(hint || "tyyppikilpi: merkki ja malli, valmistettu 2019") + "”</p>" : "") +
         '<div class="aukko-nap">' +
         '<button type="button" class="btn btn-sm dict-btn" data-dictbtn="aukko" aria-label="Sanele: pidä pohjassa">' + icon("mic") + '<span data-dl="aukko">Sanele</span></button>' +
         '<a class="btn btn-sm" href="#/k/' + k.id + "/kuvaus/" + h.id + '">' + icon("cam") + "Ota kuva</a>" +
@@ -268,6 +269,11 @@
             : "") +
           '<div class="grid2">' + shownF.map((f) => f.t === "table" ? tableHtml(f, false) : fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && (h.auto["k:" + f.k] === "sanelu" || h.auto["k:" + f.k] === "taito") ? h.auto["k:" + f.k] : false, false)).join("") + "</div>" +
           (vihje ? '<p class="hint vihje" style="margin:4px 0 10px"><b>Muista:</b> ' + esc(vihje) + "</p>" : "") +
+          (h.menetelma === "paine" ? (() => {
+            const t = Model.tila(h.sijainti && h.sijainti.tilaId), a = t ? Model.tilaNimi(t) : "kirjauksen tila", v = String(h.kentat.verrattuna || "").trim();
+            return '<p class="hint" style="margin:4px 0 10px">' + esc(v ? "Mittari kertoo, onko tila " + a + " yli- vai alipaineinen verrattuna: " + v + ". Miinusmerkkinen lukema = tila " + a + " on alipaineinen."
+              : "Mitattava tila on kirjauksen tila (" + a + "). Kirjaa Verrattuna-kohtaan, mihin sen painetta verrattiin: ulkoilma tai viereinen tila.") + "</p>";
+          })() : "") +
           (okF.length ? '<button class="btn btn-block" data-a="okloput" style="margin:6px 0 4px">' + icon("ok") + "Muut kohdat kunnossa (" + okF.length + ")</button>" +
             '<p class="hint" style="margin:0 0 8px">Merkitsee tyhjät tarkistuskohdat kunnossa-arvolla. Sanele tai valitse ensin puutteet.</p>' : "") +
           (hiddenF.length ? '<div class="valinn"><span class="label">Muut tiedot <span class="u" style="text-transform:none;font-weight:400">· valinnaisia, kirjaa jos tiedossa</span></span>' +
@@ -811,7 +817,7 @@
         location.hash = "#/k/" + k.id;
       }
       else if (a === "aukko") { aukkoAuki = aukkoAuki === b.dataset.k ? null : b.dataset.k; paintAukot(); }
-      else if (a === "aukkook") { save.flush(); aukkoAuki = null; paint(); }
+      else if (a === "aukkook") { if (aukkoAuki === "tyyppikilpi") { h.tyyppikilpi = true; save(); } save.flush(); aukkoAuki = null; paint(); }
       else if (a === "eitied") {
         h.eiTiedossa = (h.eiTiedossa || []).filter((x) => x !== b.dataset.k).concat(b.dataset.k);
         if (window.Taidot) Taidot.mittari("eiTiedossa", 1);

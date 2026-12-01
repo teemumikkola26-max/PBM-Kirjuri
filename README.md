@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K3.3
+## Tila: versio K3.4
 
 | Valmis | Kuvaus |
 |---|---|
@@ -29,6 +29,9 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Osiot kohdesivulla (K3.3) | AKK: osiot pikavalinnoin *Kunnossa ✓ / Kirjaa havainto / Ei voitu tarkastaa*; osio ilman havaintoja on kunnossa, viimeistelyssä *Merkitse loput kunnossa*. Kuntoarvio: rakennusosat ryhmittäin, kuntoluokka 5–1 yhdellä napautuksella, *Kirjaa havainto*, *Ei koske* (`js/osiot.js`) |
 | Olosuhdeseuranta kirjauksena (K3.3) | Sanelu ”olosuhdeseuranta, loggeri 3, korkeus 1,1 m” tekee kirjauksesta mittalaitteen (tunnus, tila, kuvat). Kohdesivulla Olosuhdeseuranta-kortti, laitteella *Seuranta päättyi – laite noudettu*, viimeistely muistuttaa noutamattomista. Pohjakuvassa laite neliönä |
 | Word-pohja raportin mukaan (K3.3) | Raporttipohjat-listassa kohteen raportin pohja ensimmäisenä ja merkittynä (tunnistus tiedostonimestä, PBM:n pohjat 26.11.2026) |
+| Paine-eron mittaussuunta (K3.4) | Olosuhdeseurannan laitteella *Mitä mittari mittaa?* Olosuhteet / Paine-ero. Paine-erossa mitattava tila = mittarin oma tila ja *Verrattuna* Ulkoilma tai viereinen tila pohjakuvalta, alla selkokielinen lause (miinusmerkkinen lukema = mitattava tila alipaineinen). Sanelu ”paine-ero, loggeri 5, eteiseen nähden” täyttää suunnan; verrattava tila ei muuta kirjauksen tilaa. Pohjakuvassa nuoli verrattavaan tilaan, raportointipaketissa valmis rivi. Paine-eron kertamittaukseen pakollinen kenttä *Verrattuna* |
+| Tyyppikilpi (K3.4) | Laitetta koskevassa kirjauksessa (esim. lämmitin, kattila, IV-kone, lämmönjakokeskus, kuivain) *Raporttia varten vielä* pyytää tyyppikilven kuvan tai merkin ja mallin; *Ei tiedossa* kelpaa |
+| Lähtötietopaketin tuonti (K3.4) | Uusi kohde → *Tuo paketti* avaa heti tiedoston valinnan ja tarkistuksen (ennen kolme näkymää). Ohje viittaa taitoon pbm-lahtotiedot |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 

@@ -8,7 +8,10 @@
      - kuva sijoittelusta (poishakua varten, ei raporttiin)
    Mittausdata tulee raportille mittalaitteiden pilvipalvelusta.
 
-   Laite: { id, nro, sijainti: { kerrosId, tilaId, piste }, kuvat: [], created, updated }
+   Laite: { id, nro, suure: "olosuhteet"|"paine", verrattuna: "ulko"|tilaId|null,
+            sijainti: { kerrosId, tilaId, piste }, kuvat: [], created, updated }
+   Paine-erossa (K3.4) mitattava tila on mittarin oma tila (sijainti.tilaId) ja
+   verrattuna joko ulkoilma tai viereinen tila. Näkymä kertoo suunnan selkokielisenä lauseena.
    Tallennetaan kohteeseen (kohde.seuranta), joten varmuuskopio ja palautus
    toimivat kuten muillakin kohteen tiedoilla.
    ========================================================================= */
@@ -25,9 +28,27 @@
   const sorted = () => list().slice().sort((a, b) => (a.nro || 999) - (b.nro || 999) || a.created - b.created);
   const tyhja = (x) => !x.nro && !x.kuvat.length && !x.sijainti.tilaId && !x.sijainti.piste;
 
+  /* Paine-eron mittaussuunta (K3.4) */
+  const onPaine = (x) => x && x.suure === "paine";
+  const verrNimi = (x) => !x || !x.verrattuna ? "" : x.verrattuna === "ulko" ? "ulkoilma" : Model.tilaNimi(Model.tila(x.verrattuna)) || "";
+  function suuntaLause(x) {
+    if (!onPaine(x)) return "";
+    const t = Model.tila(x.sijainti.tilaId), a = t ? Model.tilaNimi(t) : "mittarin tila";
+    if (!x.verrattuna) return "Valitse, mihin mittarin tilan painetta verrataan.";
+    const b = x.verrattuna === "ulko" ? "ulkoilmaan" : "tilaan " + verrNimi(x);
+    return "Mittari kertoo, onko tila " + a + " yli- vai alipaineinen verrattuna " + b + ". Miinusmerkkinen lukema = tila " + a + " on alipaineinen.";
+  }
+  /* Raporttiin valmis rivi: "MIR10: paine-ero, tila 10 Jauhatus verrattuna tilaan 9 Halli" */
+  function suuntaRivi(x) {
+    if (!onPaine(x)) return "";
+    const t = Model.tila(x.sijainti.tilaId);
+    return (tunnus(x) || "Mittari") + ": paine-ero, tila " + (t ? Model.tilaNimi(t) : "–") + " verrattuna " + (x.verrattuna === "ulko" ? "ulkoilmaan" : x.verrattuna ? "tilaan " + verrNimi(x) : "– (puuttuu)");
+  }
+
   /* Mitä laitteesta puuttuu (näkyy listassa ja lähtötarkistuksessa) */
   function puutteet(x) {
     const out = [];
+    if (onPaine(x) && !x.verrattuna) out.push("mihin painetta verrataan");
     if (!x.nro) out.push("tunnus");
     if (!x.sijainti.tilaId) out.push("tila");
     if (!x.sijainti.piste) out.push("merkintä pohjakuvaan");
@@ -41,8 +62,16 @@
     if (!S.kohde) return "";
     return list().filter((x) => x.sijainti.piste && x.sijainti.kerrosId === kerrosId && x.id !== opts.except && x.nro).map((x) => {
       const p = x.sijainti.piste;
-      return '<button class="pin mir' + (opts.sel === x.id ? " sel" : "") + '" data-mir="' + x.id + '" style="left:' + (p.x * 100) + "%;top:" + (p.y * 100) + "%" +
-        (opts.dim ? ";opacity:.5" : "") + '" aria-label="Mittalaite ' + tunnus(x) + '">' + tunnus(x) + "</button>";
+      let nuoli = "";
+      if (onPaine(x) && x.verrattuna && x.verrattuna !== "ulko") {
+        const vt = Model.tila(x.verrattuna);
+        if (vt && vt.pos && vt.kerrosId === kerrosId) {
+          const ang = Math.atan2(vt.pos.y - p.y, vt.pos.x - p.x) * 180 / Math.PI;
+          nuoli = '<span class="mir-nuoli" style="left:' + (p.x * 100) + "%;top:" + (p.y * 100) + "%;transform:translate(-50%,-50%) rotate(" + ang.toFixed(0) + 'deg) translateX(30px)" aria-hidden="true">➜</span>';
+        }
+      }
+      return nuoli + '<button class="pin mir' + (opts.sel === x.id ? " sel" : "") + '" data-mir="' + x.id + '" style="left:' + (p.x * 100) + "%;top:" + (p.y * 100) + "%" +
+        (opts.dim ? ";opacity:.5" : "") + '" aria-label="Mittalaite ' + tunnus(x) + (onPaine(x) ? ", paine-ero verrattuna: " + verrNimi(x) : "") + '">' + tunnus(x) + (onPaine(x) && x.verrattuna === "ulko" ? " ↗ulko" : "") + "</button>";
     }).join("");
   }
 
@@ -80,7 +109,7 @@
       return '<a class="row" href="#/k/' + k.id + "/seuranta/" + x.id + '" style="text-decoration:none;color:inherit">' +
         '<span class="seur-thumb">' + (u ? '<img src="' + u + '" alt="">' : icon("cam")) + "</span>" +
         '<div class="grow"><div class="t">' + esc(tunnus(x) || "Tunnus puuttuu") + "</div>" +
-        '<div class="s">' + esc([e && k.kerrokset.length > 1 ? e.nimi : "", t ? Model.tilaNimi(t) : "Tila puuttuu"].filter(Boolean).join(" · ")) + "</div>" +
+        '<div class="s">' + esc([e && k.kerrokset.length > 1 ? e.nimi : "", t ? Model.tilaNimi(t) : "Tila puuttuu", onPaine(x) ? "paine-ero" + (x.verrattuna ? " verrattuna: " + verrNimi(x) : "") : ""].filter(Boolean).join(" · ")) + "</div>" +
         (miss.length ? '<div class="s" style="color:var(--note-line)">Puuttuu: ' + esc(miss.join(", ")) + "</div>" : "") + "</div>" +
         icon("back", "flip") + "</a>";
     };
@@ -144,6 +173,15 @@
             (e ? '<span class="sub">' + esc(e.nimi + (x.sijainti.piste ? " · merkitty pohjakuvaan" : " · kohta merkitsemättä")) + "</span>" : "") + "</span></button>" +
           (e && e.planId && x.sijainti.piste ? '<div class="plan-wrap seur-mini" data-mini><img src="' + Model.url(e.planId) + '" alt="" draggable="false">' +
             pinsHtml(e.id, { except: x.id, dim: true }) + '<span class="pin mir sel" style="left:' + (x.sijainti.piste.x * 100) + "%;top:" + (x.sijainti.piste.y * 100) + '%">' + esc(tunnus(x) || PREFIX) + "</span></div>" : "") +
+        "</div></section>" +
+        '<section class="card"><div class="card-h"><h2>Mitä mittari mittaa?</h2></div><div class="card-b">' +
+          '<div class="chips"><button class="chip" data-a="suure" data-v="olosuhteet" aria-pressed="' + !onPaine(x) + '">Olosuhteet (T, RH, CO2)</button>' +
+          '<button class="chip" data-a="suure" data-v="paine" aria-pressed="' + onPaine(x) + '">Paine-ero</button></div>' +
+          (onPaine(x) ? '<p style="margin:12px 0 4px"><span class="label">Tila, jonka painetta mitataan</span><br><b>' + esc(t ? Model.tilaNimi(t) : "Valitse ensin sijainti") + "</b> <span class=\"u\">(mittari on tässä tilassa)</span></p>" +
+            '<span class="label">Verrattuna</span><div class="chips" style="margin-top:4px"><button class="chip" data-a="verr" data-v="ulko" aria-pressed="' + (x.verrattuna === "ulko") + '">Ulkoilma</button>' +
+            (x.verrattuna && x.verrattuna !== "ulko" ? '<button class="chip" aria-pressed="true" data-a="verrtila">' + esc(verrNimi(x)) + "</button>" : "") +
+            '<button class="chip" data-a="verrtila">' + icon("pin") + (x.verrattuna && x.verrattuna !== "ulko" ? "Vaihda tila" : "Viereinen tila pohjakuvalta") + "</button></div>" +
+            '<p class="hint" style="margin:10px 0 0">' + esc(suuntaLause(x)) + "</p>" : "") +
         "</div></section>" +
         '<section class="card"><div class="card-h"><h2>Seurantajakso</h2></div><div class="card-b">' +
           '<p style="margin:0 0 10px">' + esc(x.loppu ? UI.pvm(x.alku || x.created) + "–" + UI.pvm(x.loppu) + " · laite noudettu" : "Alkaen " + UI.pvm(x.alku || x.created) + " · käynnissä") + "</p>" +
@@ -212,6 +250,13 @@
           x.sijainti = { kerrosId: s.kerrosId || null, tilaId: s.tilaId || null, piste: s.piste || null };
           await save(); paint();
         }, { noPart: true, title: "Mittalaitteen sijainti", mirExcept: x.id, hint: "Napauta laitteen kohtaa pohjakuvassa" });
+      } else if (a === "suure") { x.suure = b.dataset.v === "paine" ? "paine" : "olosuhteet"; if (x.suure !== "paine") delete x.verrattuna; await save(); paint();
+      } else if (a === "verr") { x.verrattuna = "ulko"; await save(); paint();
+      } else if (a === "verrtila") {
+        Plan.locationSheet({ kerrosId: x.sijainti.kerrosId, tilaId: null, piste: null }, async (s2) => {
+          if (s2.tilaId && s2.tilaId === x.sijainti.tilaId) { toast("Valitse viereinen tila, ei mittarin omaa tilaa.", 2600); return; }
+          if (s2.tilaId) { x.verrattuna = s2.tilaId; await save(); paint(); }
+        }, { noPart: true, title: "Mihin tilaan verrataan?", mirExcept: x.id, hint: "Napauta viereistä tilaa pohjakuvassa" });
       } else if (a === "paattyi") { x.loppu = Date.now(); await save(); toast((tunnus(x) || "Laite") + ": seuranta päättyi"); paint();
       } else if (a === "jatkuu") { delete x.loppu; await save(); paint();
       } else if (a === "seuraava") {
@@ -238,7 +283,32 @@
 
   /* K3.3: olosuhdeseuranta tavallisena kirjauksena. Sanelu "olosuhdeseuranta, loggeri 3, korkeus 1,1 metriä"
      tekee kirjauksesta mittalaitteen: tunnus sanelusta, tila ja kohta kirjauksesta, kuvat sijoittelusta. */
-  const SANAT = /olosuhdeseuran|olosuhdemittari|dataloggeri|loggeri|\bmir ?\d/i;
+  const SANAT = /olosuhdeseuran|olosuhdemittari|dataloggeri|loggeri|paine-?erologgeri|\bmir ?\d/i;
+  /* "paine-ero, loggeri 30, märkälaboratorio ulkoilmaan nähden" / "jauhatus halliin nähden" */
+  function suuntaSanelusta(teksti, omaTila, pakota) {
+    const t = String(teksti || "").toLowerCase();
+    const out = { paine: !!pakota || /paine-?\s?ero|paineero|painesuhde/.test(t) };
+    if (!out.paine) return out;
+    const m = t.match(/([^,.;]{0,60}?)\s+(?:nähden|verrattuna)/);
+    if (!m) return out;
+    const seg = m[1];
+    if (/ulko/.test(seg.split(/\s+/).slice(-1)[0] || "")) { out.verrattuna = "ulko"; return out; }
+    const norm = (v) => String(v || "").toLowerCase().replace(/[^a-zåäö0-9]/g, "");
+    const sanat = seg.split(/\s+/).map(norm).filter(Boolean);
+    const vika = sanat[sanat.length - 1] || "";
+    let paras = null, pisteet = 0;
+    (S.kohde.tilat || []).forEach((tt) => {
+      if (tt.id === omaTila) return;
+      const tu = norm(tt.tunnus), ni = norm(tt.nimi);
+      let p = 0;
+      if (tu && sanat.includes(tu)) p = 3;
+      let yht = 0; while (yht < ni.length && yht < vika.length && ni[yht] === vika[yht]) yht++;   // taivutus: eteinen → eteiseen
+      if (ni.length >= 3 && yht >= Math.min(ni.length, Math.max(4, ni.length - 3))) p = Math.max(p, 2);
+      if (p > pisteet) { pisteet = p; paras = tt.id; }
+    });
+    if (paras) out.verrattuna = paras;
+    return out;
+  }
   const onSeuranta = (teksti) => SANAT.test(String(teksti || ""));
   async function kirjauksesta(h) {
     const m = String(h.sanelu || "").match(/(?:mir|loggeri|laite|mittari)\s*(?:nro\.?\s*)?(\d{1,2})/i);
@@ -246,6 +316,8 @@
     if (nro && list().some((y) => y.nro === nro)) nro = null;      // sama tunnus jo käytössä: tutkija korjaa
     const x = { id: DB.uid("mir_"), nro, sijainti: JSON.parse(JSON.stringify(h.sijainti || {})), kuvat: (h.kuvat || []).slice(), muistiinpano: h.sanelu || "",
       alku: Date.now(), created: Date.now(), updated: Date.now(), havainnosta: h.id };
+    const sp = suuntaSanelusta(h.sanelu, x.sijainti.tilaId);
+    if (sp.paine) { x.suure = "paine"; if (sp.verrattuna) x.verrattuna = sp.verrattuna; }
     list().push(x);
     await Model.saveKohde();
     // Kirjaus siirtyy laitteeksi: havainto poistetaan, kuvat jäävät laitteelle
@@ -254,5 +326,5 @@
     if (S.kohde.pilvi && window.Sync) Sync.soon();
     return x;
   }
-  window.Seuranta = { view, pinsHtml, kohdeCard, puutteet, tunnus, list, sorted, PREFIX, onSeuranta, kirjauksesta };
+  window.Seuranta = { view, pinsHtml, kohdeCard, puutteet, tunnus, list, sorted, PREFIX, onSeuranta, kirjauksesta, suuntaLause, suuntaRivi, suuntaSanelusta, onPaine, verrNimi };
 })();

@@ -371,7 +371,7 @@
         const mem = f.muista && Model.muistiGet(M.muistiAvain(h, f));
         if (!(mem && cur === mem)) return;
       }
-      let v = f.k === "asunto" ? asunto(h, t, Model) : scalarValue(f, t);
+      let v = f.k === "asunto" ? asunto(h, t, Model) : f.k === "verrattuna" ? verrattuna(h, Model) : scalarValue(f, t);
       if ((v == null || v === "") && f.tilasta) v = fromRoom(f, h, Model);
       if (v == null || v === "" || v === cur) return;
       h.kentat[f.k] = v;
@@ -393,13 +393,21 @@
     return changes;
   }
 
+  /* Paine-eron kertamittaus (K3.4): "113 huoltokäytävään nähden" tai "ulkoilmaan nähden" -> Verrattuna */
+  function verrattuna(h, Model) {
+    if (!window.Seuranta) return null;
+    const sp = Seuranta.suuntaSanelusta(h.sanelu, h.sijainti && h.sijainti.tilaId, true);
+    if (!sp.verrattuna) return null;
+    return sp.verrattuna === "ulko" ? "Ulkoilma" : Model.tilaNimi(Model.tila(sp.verrattuna));
+  }
+
   /* Esimerkkilause puuttuvalle tiedolle: tutkija näkee, mitä sanoa */
   const HINTS = {
     laite: "mittalaite Vaisala HM40", tasaantuminen: "tasaantumisaika 3 vrk", mittaukset: "30 millissä 78 prosenttia 21 astetta",
     olosuhteet: "huoneilma 30 prosenttia 22 astetta", arvo: "lukema 45", vertailu: "vertailu 20", asteikko: "vertailuarvo",
     kerrokset: "kerrokset muovimatto, tasoite, betoni 80 mm", tyyppi: "mikrobinäyte", materiaali: "materiaali mineraalivilla",
     aine: "merkkiaine typpivety", injektointi: "injektointi lattian alta", tulos: "vuotoa havaittiin / ei vuotoa", luokka: "pistemäinen ilmavuoto",
-    t_sisa: "sisälämpötila 21 astetta", t_ulko: "ulkona miinus 5 astetta", paine: "paine-ero 5 pascalia", jakso: "jakso 7 vrk", tunnus: "piste M3"
+    t_sisa: "sisälämpötila 21 astetta", t_ulko: "ulkona miinus 5 astetta", paine: "paine-ero miinus 5 pascalia", verrattuna: "ulkoilmaan nähden", jakso: "jakso 7 vrk", tunnus: "piste M3"
   };
   function hint(f) {
     if (HINTS[f.k] && !f.koodi && f.t !== "time") return HINTS[f.k];

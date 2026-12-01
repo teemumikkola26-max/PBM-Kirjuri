@@ -82,8 +82,8 @@
     app().innerHTML = App.topbar({ title: "Clauden lähtötietopaketti", sub: "Lähtötiedot", back: base() }) +
       '<main class="view no-nav">' +
       '<section class="card"><div class="card-h"><h2>1 · Tee paketti Claudessa</h2></div><div class="card-b"><ol class="start-steps">' +
-        "<li>Avaa Claudessa projekti <b>Lähtötiedot</b> ja aloita uusi keskustelu.</li>" +
-        "<li>Lisää kaikki kohteen asiakirjat: tarjous, piirustukset, isännöitsijäntodistus …</li>" +
+        "<li>Aloita Claudessa uusi keskustelu ja pyydä lähtötietopaketti Kirjuriin (taito <b>pbm-lahtotiedot</b>).</li>" +
+        "<li>Liitä kaikki kohteen asiakirjat: tarjous, piirustukset, isännöitsijäntodistus …</li>" +
         "<li>Claude antaa ZIP-paketin <i>lahtotiedot-….zip</i> (paketti ja tiedostot) tai pelkän .json-tiedoston.</li></ol></div></section>" +
       '<section class="card"><div class="card-h"><h2>2 · Tuo paketti</h2></div><div class="card-b">' +
         '<div class="seg lt-tabs" role="tablist"><button role="tab" data-tab="tiedosto" aria-selected="true">Tiedosto</button><button role="tab" data-tab="teksti" aria-selected="false">Liitä teksti</button></div>' +
@@ -115,6 +115,11 @@
       }
     };
     S.cleanup = () => { el.onclick = null; };
+    // K3.4: Uusi kohde → Tuo paketti: tiedosto on jo valittu, tuonti alkaa heti
+    if (S.odottavaPaketti) {
+      const f = S.odottavaPaketti; delete S.odottavaPaketti;
+      Paketti.tuoTiedosto(f).then((ok) => { if (ok) valmis(); });
+    }
   }
 
   /* ---------- L3: pohjakuvat kerroksittain ---------- */

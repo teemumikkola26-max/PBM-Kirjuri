@@ -64,6 +64,7 @@
 
   /* Yhden havainnon puuttuvat tiedot rakenteisena: { key, l, tyyppi, f? }.
      "Ei tiedossa" -kuitatut (h.eiTiedossa) eivät ole puutteita. */
+  const LAITE = /lämmitin|lämminilmakehit|pelletti(uuni|poltin|kattila)|\buuni|kattila(?!huone)|poltin|ilmanvaihtokone|iv-kone|ilmanvaihtolaite|ilmanvaihtoyksikkö|lämmönjakokeskus|lämmönvaihdin|kuivain|ilmankuivain|ilmanpuhdistin|ilmalämpöpumppu|maalämpöpumppu|kiertovesipumppu|vedenlämmitin|lämminvesivaraaja|\bvaraaja|kiuas|kanavapuhallin|huippuimuri/i;
   function havaintoAukot(h) {
     const k = S.kohde || { suunnitelma: [] };
     const m = M.menetelma(h.menetelma);
@@ -89,6 +90,8 @@
       if (f.req && tyhja(h.kentat[f.k])) lisaa("k:" + f.k, f.l.toLowerCase(), "kentta", f);
     });
     if (m.id === "avaus" && !h.kuvat.length) lisaa("avauskuva", "kuva avauksesta", "kuva");
+    // K3.4: laitetta koskeva kirjaus -> tyyppikilpi (merkki, malli, valmistusvuosi); kohteen C opetus
+    if (LAITE.test(h.sanelu || "") && !h.tyyppikilpi && !/tyyppikil|merkki|valmistaja/i.test(h.sanelu || "")) lisaa("tyyppikilpi", "laitteen tyyppikilpi (merkki ja malli)", "tyyppikilpi");
     // Kuntoarvio ja AKK: havainto kuuluu osioon (sanelusta), ei suunnitelman kohtaan
     const akk = window.AKK && AKK.aktiivinen(), ka = window.Kuntoarvio && Kuntoarvio.aktiivinen();
     if (akk && !h.akkOsa) lisaa("akkOsa", "kuntotarkastuksen osio", "osio");

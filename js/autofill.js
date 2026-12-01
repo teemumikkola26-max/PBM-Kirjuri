@@ -283,7 +283,9 @@
       h.tulos = tul; h.auto.tulos = "sanelu";
       changes.push({ kentta: "tulos", arvo: M.TULOKSET[tul] });
     }
-    const room = af.tila ? detectRoom(t, h.sijainti.kerrosId) : null;
+    // K3.4: paine-eron verrattava tila ("eteiseen nähden", "tilaan 112 verrattuna") ei ole kirjauksen tila
+    const tTila = t.replace(/(?:[a-zåäö]?\d+[a-zåäö]?\s+)?[\wåäö-]+\s+(?:nähden|verrattuna)/gu, " ");
+    const room = af.tila ? detectRoom(tTila, h.sijainti.kerrosId) : null;
     if (room && canSet("tila", h.sijainti.tilaId)) {
       let r = room.id ? Model.tila(room.id) : null;
       if (!r && room.create) r = await ensureRoom(room.create, h.sijainti.kerrosId);

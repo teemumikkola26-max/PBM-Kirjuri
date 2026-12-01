@@ -185,9 +185,13 @@
         return;
       }
       if (b.dataset.uk === "paketti") {
-        // Kohde luodaan väliaikaisella nimellä; nimi, raportti ja suunnitelma tulevat paketista
+        // K3.4: Tuo paketti avaa heti tiedoston valinnan (ennen kolme näkymää). Kohde luodaan väliaikaisella
+        // nimellä; nimi, raportti ja suunnitelma tulevat paketista. Peruttu valinta ei luo kohdetta.
+        const f = await UI.pickFile(".json,.zip,application/json,application/zip,text/plain", false);
+        if (!f.length) return;
         const k = await luoKohde({ nimi: nimiInp.value.trim() || "Uusi kohde " + UI.pvm(Date.now()), tilapainen: !nimiInp.value.trim(), raportti: st.raportti });
-        location.hash = "#/k/" + k.id + "/lahtotiedot?uusi=1";
+        App.S.odottavaPaketti = f[0];
+        location.hash = "#/k/" + k.id + "/lahtotiedot/claude";
         return;
       }
       if (b.dataset.uk === "luo" && !b.disabled) {

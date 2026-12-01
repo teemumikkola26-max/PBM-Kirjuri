@@ -85,7 +85,8 @@
     });
     // olosuhdeseurannan mittalaitteet (neliö + tunnus)
     (S.kohde.seuranta || []).filter((x) => x.nro && x.sijainti.piste && x.sijainti.kerrosId === kerros.id).forEach((x) => {
-      const lbl = Seuranta.tunnus(x);
+      const vt = Seuranta.onPaine(x) && x.verrattuna && x.verrattuna !== "ulko" ? Model.tila(x.verrattuna) : null;
+      const lbl = Seuranta.tunnus(x) + (Seuranta.onPaine(x) && x.verrattuna ? " → " + (x.verrattuna === "ulko" ? "ulko" : (vt && vt.tunnus) || "") : "");
       g.font = "700 " + Math.round(r * 0.95) + "px sans-serif";
       const w = g.measureText(lbl).width + r * 0.9;
       const px = x.sijainti.piste.x * c.width, py = x.sijainti.piste.y * c.height;
@@ -104,6 +105,9 @@
       mittalaitteet: all.map((x) => {
         const e = Model.kerros(x.sijainti.kerrosId), t = Model.tila(x.sijainti.tilaId);
         return { tunnus: Seuranta.tunnus(x) || null, kerros: e ? e.nimi : null, tila: t ? Model.tilaNimi(t) : null,
+          suure: Seuranta.onPaine(x) ? "paine-ero" : "olosuhteet",
+          paine_ero: Seuranta.onPaine(x) ? { mitattava_tila: t ? Model.tilaNimi(t) : null, verrattuna: x.verrattuna ? Seuranta.verrNimi(x) : null,
+            selite: Seuranta.suuntaLause(x), raporttiin: Seuranta.suuntaRivi(x) } : null,
           pohjapiirros: x.sijainti.piste ? { x_pros: Math.round(x.sijainti.piste.x * 1000) / 10, y_pros: Math.round(x.sijainti.piste.y * 1000) / 10 } : null };
       })
     };
@@ -361,9 +365,11 @@
       L.push("");
       L.push("Mittausdata saadaan mittalaitteiden pilvipalvelusta. Sijainnit on merkitty pohjapiirroksiin laitteen tunnuksella.");
       L.push("");
-      L.push("| Tunnus | Kerros | Tila |");
-      L.push("|---|---|---|");
-      j.olosuhdeseuranta.mittalaitteet.forEach((x) => L.push("| " + (x.tunnus || "–") + " | " + (x.kerros || "–") + " | " + (x.tila || "–") + " |"));
+      L.push("| Tunnus | Kerros | Tila | Mittaa |");
+      L.push("|---|---|---|---|");
+      j.olosuhdeseuranta.mittalaitteet.forEach((x) => L.push("| " + (x.tunnus || "–") + " | " + (x.kerros || "–") + " | " + (x.tila || "–") + " | " +
+        (x.paine_ero ? "paine-ero: tilan " + (x.paine_ero.mitattava_tila || "–") + " paine verrattuna " + (x.paine_ero.verrattuna === "ulkoilma" ? "ulkoilmaan" : x.paine_ero.verrattuna ? "tilaan " + x.paine_ero.verrattuna : "– (ei kirjattu)") : "olosuhteet") + " |"));
+      if (j.olosuhdeseuranta.mittalaitteet.some((x) => x.paine_ero)) { L.push(""); L.push("Paine-ero: miinusmerkkinen lukema tarkoittaa, että mitattava tila on alipaineinen verrattavaan tilaan tai ulkoilmaan nähden."); }
       L.push("");
     }
     if (j.avoimet_puutteet.length) {
@@ -422,6 +428,9 @@
     "   sijainnit (tila ja merkintä pohjapiirroksessa). Mittausdata saadaan\n" +
     "   mittalaitteiden pilvipalvelusta. Laitteiden sijoittelukuvat ovat vain\n" +
     "   poishakua varten (varmuuskopio/seuranta/), eikä niitä käytetä raportissa.\n" +
+    "   Paine-erolaitteesta on kirjattu mitattava tila (mittarin oma tila) ja mihin\n" +
+    "   sitä verrataan (paine_ero). Miinusmerkkinen lukema = mitattava tila on\n" +
+    "   alipaineinen. Jos verrattava tila puuttuu, suuntaa ei pidä päätellä.\n" +
     "10. Kuntoarvion kuntoluokka (1–5) on arvioijan arvio. Käyttöikälaskelma on\n" +
     "   sovelluksen laskema käyttöikätaulukosta ja rakennus- tai uusimisvuodesta;\n" +
     "   lähde on merkitty. PTS-ehdokkaat ovat ehdotuksia PTS-taulukkoon, eivät\n" +
@@ -461,7 +470,13 @@
     "18. Muistiinpanot (muistiinpanot) ovat tutkijan kenttämuistiinpanoja ilman kuvaa.\n" +
     "   Ne voivat olla tutkijan havaintoja tai käyttäjiltä kuultuja tietoja: erota\n" +
     "   haastattelutieto (\"ilmoitettu\", \"kerrottu\") tutkijan toteamasta. Tila on\n" +
-    "   tutkijan valitsema tai Seurannan ehdotus, jonka tutkija hyväksyi.\n";
+    "   tutkijan valitsema tai Seurannan ehdotus, jonka tutkija hyväksyi.\n" +
+    "19. Paine-eron kertamittauksessa (menetelmä Paine-eromittaus) kirjauksen tila on\n" +
+    "   mitattava tila ja kenttä Verrattuna kertoo, mihin sen painetta verrattiin.\n" +
+    "   Miinusmerkkinen painesuhde = kirjauksen tila on alipaineinen.\n" +
+    "20. Laitteita koskevissa kirjauksissa tyyppikilpi on kuvattu, jos se oli\n" +
+    "   saatavilla. Lue merkki, malli ja valmistusvuosi kuvasta ehdotuksena; \"Ei\n" +
+    "   tiedossa\" tarkoittaa, ettei tyyppikilpeä voitu kuvata.\n";
 
   /* Viennin ajankohta: etusivu muistuttaa, jos kohteessa on vientiä uudempia muutoksia (puhelimen
      katoaminen tai rikkoutuminen ei vie kenttäpäivän työtä) */
