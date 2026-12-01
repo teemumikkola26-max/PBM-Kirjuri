@@ -190,7 +190,7 @@
       if (!changes.length) return;
       if (h.menetelma !== before) applyMemory(h);
       paintLoc(); paintMethods(); paintTulos(); paintStatus();
-      const shown = changes.filter((c) => ["menetelmä", "tulos", "tila", "rakenneosa", "rakennusosa", "kenttä", "taulukko"].includes(c.kentta));
+      const shown = changes.filter((c) => ["menetelmä", "tila", "rakenneosa", "rakennusosa", "kenttä", "taulukko"].includes(c.kentta));
       if (shown.length && root.isConnected) toast("Sanelusta: " + shown.slice(0, 3).map((c) => c.arvo).join(", ") + (shown.length > 3 ? " ja " + (shown.length - 3) + " muuta" : ""), 3000);
       if (saved) persist();
     }
@@ -449,13 +449,18 @@
     }
     /* Valmis (K3.3): tallenna ja palaa kohteeseen. Kohdesivu kertoo "Kirjaus tallennettu" ja tarjoaa Seuraavan
        (sama menetelmä, tila ja osio). Tyhjä havainto: vain paluu. */
-    async function valmis() {
+    async function valmis(ohita) {
       await flush();
+      if (window.Meter && h.menetelma === "rh") Meter.kuvista(h);   // K3.6: mittarin näyttö havaintokuvista taustalla
       if (saved && !arvioTila() && window.Seuranta && Seuranta.onSeuranta(h.sanelu)) {
         // Olosuhdeseuranta tavallisena kirjauksena (K3.3): kirjaus muuttuu mittalaitteeksi
         const x = await Seuranta.kirjauksesta(h);
         App.S.jalkiToast = { msg: "Mittalaite " + (Seuranta.tunnus(x) || "(tunnus puuttuu)") + " lisätty olosuhdeseurantaan", act: { label: "Avaa", href: "#/k/" + k.id + "/seuranta/" + x.id } };
         location.hash = "#/k/" + k.id; return;
+      }
+      // K3.6: puuttuva menetelmä tai tila kysytään ennen poistumista; Tallenna ilman ohittaa
+      if (saved && !ohita && !arvioTila() && (!h.menetelma || (!h.sijainti.tilaId && k.tilat.length))) {
+        pikavalinta(false, false, () => valmis(true)); return;
       }
       if (saved) {
         const q = ["menetelma=" + (h.menetelma || ""), h.sijainti && h.sijainti.tilaId ? "tila=" + h.sijainti.tilaId : "", h.sijainti && h.sijainti.kerrosId ? "kerros=" + h.sijainti.kerrosId : "",
@@ -466,6 +471,7 @@
     }
     async function next() {
       await flush();
+      if (window.Meter && h.menetelma === "rh") Meter.kuvista(h);
       if (!saved) { toast("Ota kuva tai kirjoita havainto ensin"); return; }
       const miss = Check.havaintoPuutteet(h).filter((x) => x !== "kuva tai sanelu");
       toast(nro(h) + " tallennettu" + (miss.length ? " · täydennä myöhemmin: " + miss.slice(0, 2).join(", ") + (miss.length > 2 ? "…" : "") : ""), 2600);
@@ -583,23 +589,26 @@
 
     /* Pikavalinta: tila (jos valitaan itse) ja menetelmä yhdellä näytöllä. Menetelmän napautus sulkee.
        Molemmissa on hakukenttä: kirjoitus rajaa listaa, ja jos osumaa ei ole, sama kenttä lisää uuden. */
-    function pikavalinta(alku, pakota) {
+    function pikavalinta(alku, pakota, ennen) {
       const pvT = Asetukset.get("pv.tila");
-      const kysyM = !Auto.paalla("menetelma") || !!pakota, kysyT = !pakota && !Auto.paalla("tila") && pvT !== "ei" && (pvT === "aina" || !h.sijainti.tilaId || (h.auto && h.auto.tila === "seuranta"));
+      // ennen = Valmis-painikkeen jatko (K3.6): kysytään vain puuttuvat, sulkeminen jatkaa tallennukseen
+      let kysyM = ennen ? !h.menetelma : (!Auto.paalla("menetelma") || !!pakota);
+      const kysyT = ennen ? !h.sijainti.tilaId && k.tilat.length > 0 : !pakota && !Auto.paalla("tila") && pvT !== "ei" && (pvT === "aina" || !h.sijainti.tilaId || (h.auto && h.auto.tila === "seuranta"));
       if (!kysyM && !kysyT) return;
       const vanha = root.querySelector(".qp"); if (vanha) vanha.remove();
       const g = document.createElement("div");
-      g.className = "qp";
+      g.className = "qp" + (ennen ? " qp-ennen" : "");
       const norm = (x) => String(x || "").toLowerCase().replace(/\s+/g, " ").trim();
       /* Yksinkertainen pikavalinta: ensin Havainto / Yleiskuva, sitten tila (2–4 ehdotusta) ja menetelmä
          (suunnitelman kohdat). Haku ja kaikki vaihtoehdot avautuvat vasta "Hae…"-painikkeesta. */
       let tHaku = false, mHaku = false;
       g.innerHTML = '<div class="qp-box">' +
 
-        (kysyT ? '<div data-sec="t"><div class="qp-h">Tila</div><div class="qp-trow" data-qtl></div></div>' : "") +
-        (kysyM ? '<div data-sec="m"><div class="qp-h">' + (pakota && h.menetelma ? "Vaihda menetelmä" : "Mitä kirjaat?") + '</div><p class="qp-vihje">Valinta ei ole pakollinen: menetelmän voi myös sanoa sanelun alussa.</p><div class="qp-find" data-qmf hidden><input type="search" data-qms placeholder="Menetelmän nimi, esim. RH tai näyte" autocomplete="off" enterkeyhint="done"></div>' +
+        (ennen ? '<div class="qp-ennen-ots">Ennen tallennusta</div>' : "") +
+        (kysyT ? '<div data-sec="t"><div class="qp-h">' + (ennen ? "Tila puuttuu" : "Tila") + '</div><div class="qp-trow" data-qtl></div></div>' : "") +
+        (kysyM ? '<div data-sec="m"><div class="qp-h">' + (ennen ? "Menetelmä puuttuu" : pakota && h.menetelma ? "Vaihda menetelmä" : "Mitä kirjaat?") + '</div><p class="qp-vihje">' + (ennen ? "Sanelusta ei tunnistettu menetelmää. Valitse se tai tallenna ilman." : "Valinta ei ole pakollinen: menetelmän voi myös sanoa sanelun alussa.") + '</p><div class="qp-find" data-qmf hidden><input type="search" data-qms placeholder="Menetelmän nimi, esim. RH tai näyte" autocomplete="off" enterkeyhint="done"></div>' +
           '<div data-qml></div></div>' : '<button class="btn btn-primary" data-qok style="width:100%;margin-top:12px">Valmis</button>') +
-        '<button class="qp-skip" data-qskip>Sulje</button></div>';
+        '<button class="qp-skip" data-qskip>' + (ennen ? "Tallenna ilman" : "Sulje") + "</button></div>";
       const tIn = g.querySelector("[data-qts]"), mIn = g.querySelector("[data-qms]");
 
       /* Tila yhtenä rivinä: seurannan ehdotus (tai valittu tila) ja Vaihda. Vaihda avaa sijainnin valinnan
@@ -645,7 +654,8 @@
         if (vv) vv.addEventListener("resize", sovita);
       }
       function hakuPois() { g.classList.remove("qp-typing"); delete g.dataset.haku; if (vv) vv.removeEventListener("resize", sovita); }
-      const sulje = () => { hakuPois(); g.remove(); paintAll(); };
+      let suljettu = false;
+      const sulje = () => { if (suljettu) return; suljettu = true; hakuPois(); g.remove(); paintAll(); if (ennen) ennen(); };
       function asetaTila(t) {
         if (window.Paikannus) Paikannus.kiinnita(t.id);
         h.sijainti.tilaId = t.id; h.sijainti.kerrosId = t.kerrosId; h.sijainti.piste = null;
@@ -711,7 +721,11 @@
           return;
         }
         const mb = e.target.closest("[data-qm]");
-        if (mb) { selectMethod(mb.dataset.qm, true); sulje(); return; }
+        if (mb) {
+          selectMethod(mb.dataset.qm, true);
+          if (ennen && kysyT && !h.sijainti.tilaId) { kysyM = false; const ms = g.querySelector('[data-sec="m"]'); if (ms) ms.remove(); return; }   // tila vielä puuttuu
+          sulje(); return;
+        }
         if (e.target.closest("[data-qskip],[data-qok]")) sulje();
       });
     }

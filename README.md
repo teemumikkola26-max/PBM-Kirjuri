@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K3.4
+## Tila: versio K3.6
 
 | Valmis | Kuvaus |
 |---|---|
@@ -32,6 +32,12 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Paine-eron mittaussuunta (K3.4) | Olosuhdeseurannan laitteella *Mitä mittari mittaa?* Olosuhteet / Paine-ero. Paine-erossa mitattava tila = mittarin oma tila ja *Verrattuna* Ulkoilma tai viereinen tila pohjakuvalta, alla selkokielinen lause (miinusmerkkinen lukema = mitattava tila alipaineinen). Sanelu ”paine-ero, loggeri 5, eteiseen nähden” täyttää suunnan; verrattava tila ei muuta kirjauksen tilaa. Pohjakuvassa nuoli verrattavaan tilaan, raportointipaketissa valmis rivi. Paine-eron kertamittaukseen pakollinen kenttä *Verrattuna* |
 | Tyyppikilpi (K3.4) | Laitetta koskevassa kirjauksessa (esim. lämmitin, kattila, IV-kone, lämmönjakokeskus, kuivain) *Raporttia varten vielä* pyytää tyyppikilven kuvan tai merkin ja mallin; *Ei tiedossa* kelpaa |
 | Lähtötietopaketin tuonti (K3.4) | Uusi kohde → *Tuo paketti* avaa heti tiedoston valinnan ja tarkistuksen (ennen kolme näkymää). Ohje viittaa taitoon pbm-lahtotiedot |
+| Pohjakuvan zoomaus kohdesivulla (K3.5) | Kohdesivun pohjakuva zoomautuu ja loitontuu kahdella sormella, zoomattuna yhden sormen veto siirtää kuvaa ja napautus valitsee huoneen oikein. Painikkeet +, −, koko kuva ja koko näyttö. Nipistys toimii kaikissa pohjakuvanäkymissä myös silloin, kun selain ehtii aloittaa sivun vierityksen (touch-tapahtumat, `js/zoom.js`) |
+| Valmis kysyy puuttuvat (K3.6) | Jos menetelmää tai tilaa ei ole valittu eikä tunnistettu sanelusta, Valmis näyttää ne ennen poistumista (*Ennen tallennusta*). *Tallenna ilman* ohittaa |
+| Sanelun tunnistus (K3.6) | Menetelmä tunnistuu, vaikka puheentunnistus vaihtaa yhden kirjaimen (pitkissä sanoissa kaksi) tai jakaa sanan ("rh-mittaas", "pinta kosteus"). Mitat ja lukemat eivät ole tilatunnuksia ("125 mm", "syvyys 110", "1,25 h"). Tasaantumisaika minuutteina muunnetaan tunneiksi (20 min = 0,33 h) |
+| RH-lukemat havaintokuvasta (K3.6) | RH-mittauksessa mittarin näytön voi kuvata tavallisella kameralla ja sanella "RH-mittaus, mittaussyvyys 40 mm": näyttö luetaan kuvasta taustalla ja siitä tulee mittausrivi syvyyksineen. Kuva, jossa näyttöä ei ole, jää tavalliseksi kuvaksi (`Meter.kuvista`) |
+| Tulosvalinta poistettu (K3.6) | *Poikkeama* / *Ei huomautettavaa* pois kirjauksesta, viimeistelystä ja puutteista; tulosta ei päätellä sanelusta |
+| Korjaukset (K3.6) | Poista kirjaus poistaa kirjauksen (ennen sulkemisen tallennus palautti sen). Kohdesivun suunnitelman kohdan avaus ei vieritä sivua ylös (pohjakuvan korkeus varataan etukäteen) |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 
@@ -116,6 +122,8 @@ for t in tests/test_*.py; do python3 $t; done
 | `test_jako.py` | asennettavuus (Chrome), jaettu kuva kirjaukseksi ja yleiskuvaksi, jaettu taito |
 | `test_taidot.py` | taidon tuonti, oletukset, kysy / älä kysy, Muista, lyhenteet, komennot, Omat opit, lomake, versiohistoria |
 | `test_synkronointi.py` | kaksi laitetta, kuvat, muutokset puolin ja toisin |
+| `test_k35.py` | kohdesivun pohjakuvan nipistys, loitonnus, napautus zoomattuna, sivun vieritys |
+| `test_k36.py` | Valmis-kysely, vierityskohta, poisto, sumea menetelmä, minuutit, mitat ≠ tila, tulos pois, RH-lukema kuvasta |
 | `test_reitit_laite.py` | kaikki näkymät ilman pilveä, ei JS-virheitä |
 
 ## Tiekartta

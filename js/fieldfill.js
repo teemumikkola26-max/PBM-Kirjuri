@@ -56,6 +56,7 @@
     "g/m³": "(?:g\\/m3|g\\/m³|grammaa?(?: kuutiossa| kuutiometrissä| kuutioon| per kuutio)?)",
     "h": "(?:h|tunti[a]?|tunnin|tuntia)",
     "vrk": "(?:vrk|vuorokau[a-zä]*|päivä[äa]?|päivää)",
+    "min": "(?:min|minuutti[a]?|minuutin|minuuttia|minsa?a?)",
     "m": "(?:m|metri[äa]?|metrin)"
   };
 
@@ -128,7 +129,7 @@
 
   /* Numero avainsanan jälkeen (enintään muutama sana välissä), valinnaisella yksiköllä */
   function numAfter(t, words, unit) {
-    const u = unit && UNIT_RE[unit] ? "(?:\\s?(" + UNIT_RE[unit] + "|" + (unit === "h" ? UNIT_RE.vrk : "x") + "))?" : "(?:\\s?([a-zåäö%°]+))?";
+    const u = unit && UNIT_RE[unit] ? "(?:\\s?(" + UNIT_RE[unit] + "|" + (unit === "h" ? UNIT_RE.vrk + "|" + UNIT_RE.min : "x") + "))?" : "(?:\\s?([a-zåäö%°]+))?";
     for (const w of words) {
       const re = new RegExp(wre(w) + "(?:\\s+[a-zåäö]+){0,3}?\\s+(?:on\\s+|oli\\s+|noin\\s+|n\\.\\s?)?" + NUM + u, "u");
       const m = t.match(re);
@@ -215,6 +216,8 @@
       if (!r) return null;
       let v = r.v;
       if (f.u === "h" && /^(vrk|vuorokau|päiv)/.test(r.u)) v = toNum(String(Math.round(parseFloat(v.replace(",", ".")) * 24 * 10) / 10));
+      // K3.6: minuutit tunneiksi ("tasaantumisaika 20 min" = 0,33 h, ei 20 h)
+      if (f.u === "h" && /^min/.test(r.u)) v = String(Math.round(parseFloat(v.replace(",", ".")) / 60 * 100) / 100).replace(".", ",");
       if (f.u === "mm" && /^(cm|sentti|senti)/.test(r.u)) v = toNum(String(parseFloat(v.replace(",", ".")) * 10));
       return toNum(v);
     }

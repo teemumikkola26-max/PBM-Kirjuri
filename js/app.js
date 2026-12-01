@@ -475,8 +475,8 @@
     const arvio = (window.Kuntoarvio && Kuntoarvio.aktiivinen()) || (window.AKK && AKK.aktiivinen());
     const pohja = '<section class="card u-pk"><div class="card-b"><h2 class="u-pk-ots">Pohjakuva</h2>' +
       (pohjat.length > 1 ? '<div class="u-tabs" role="tablist">' + pohjat.map((e) => { const n = kerrosN(e); return '<button class="u-tab" role="tab" data-act="uKerros" data-id="' + e.id + '" aria-selected="' + (e.id === S.uKerros) + '">' + esc(e.nimi) + (n ? " · " + n : "") + "</button>"; }).join("") + "</div>" : "") +
-      (ker ? '<div class="plan-wrap u-plan" data-uplan><img src="' + Model.url(ker.planId) + '" alt="Pohjakuva ' + esc(ker.nimi) + '" draggable="false">' + (window.Plan ? Plan.pinsHtml(ker.id) : "") + "</div>" +
-          '<p class="u-sub u-pk-vihje">' + (arvio ? "Napauta huonetta, jos havainto koskee tiettyä huonetta." : "Napauta huonetta, niin uusi kirjaus tulee siihen.") + "</p>" +
+      (ker ? '<div class="plan-wrap u-plan" data-uplan><img src="' + Model.url(ker.planId) + '" alt="Pohjakuva ' + esc(ker.nimi) + '" draggable="false"' + (kuvaSuhde[ker.planId] ? ' style="aspect-ratio:' + kuvaSuhde[ker.planId] + '"' : "") + '>' + (window.Plan ? Plan.pinsHtml(ker.id) : "") + "</div>" +
+          '<p class="u-sub u-pk-vihje">' + (arvio ? "Napauta huonetta, jos havainto koskee tiettyä huonetta. Zoomaa kahdella sormella." : "Napauta huonetta, niin uusi kirjaus tulee siihen. Zoomaa kahdella sormella.") + "</p>" +
           '<div class="u-napit"><a class="btn btn-sm" href="#/k/' + k.id + "/pohja?kerros=" + ker.id + '">' + icon("plan") + "Avaa ja merkitse</a>" +
           '<button class="btn btn-sm" data-act="uPdf">' + icon("download") + "Vie PDF</button></div>"
         : '<div class="u-eipohjaa"><p class="u-sub">Ei pohjakuvaa. Pohjakuvaan voi merkitä, missä kirjaukset on tehty.</p><a class="btn btn-sm" href="#/k/' + k.id + '/pohja">' + icon("plan") + "Lisää pohjakuva</a></div>") +
@@ -513,17 +513,24 @@
         lisaaRivit(k) + "</div></details>" +
       "</main>" + bottomnav("kohde");
     const mainEl = app().querySelector("main");
-    if (mainEl && window.Osiot) mainEl.addEventListener("click", (e) => { if (e.target.closest(".os-kortti")) Osiot.klikki(e, render); });
+    if (mainEl && window.Osiot) mainEl.addEventListener("click", (e) => { if (e.target.closest(".os-kortti")) Osiot.klikki(e, renderPaikallaan); });
     const up = app().querySelector("[data-uplan]");
     if (up && ker) up.addEventListener("click", (e) => {
       const o = e.target.closest("[data-obs]");
       if (o) { location.hash = "#/k/" + k.id + "/h/" + o.dataset.obs; return; }
       const r = e.target.closest("[data-room]");
       let t = r ? Model.tila(r.dataset.room) : null;
-      if (!t) { const b = up.getBoundingClientRect(); t = Plan.tilaPisteessa(ker.id, { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height }); }
+      // Zoomattuna piste lasketaan kuvan todellisesta alasta (.zinner)
+      if (!t) { const b = (up.querySelector(".zinner") || up).getBoundingClientRect(); t = Plan.tilaPisteessa(ker.id, { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height }); }
+      if (uz && uz.state.full) uz.reset();
       if (t) location.hash = "#/k/" + k.id + "/kuvaus?tila=" + t.id + "&kerros=" + ker.id;
       else location.hash = "#/k/" + k.id + "/pohja?kerros=" + ker.id;
     });
+    // Kahden sormen zoomaus ja loitonnus, +/−, koko kuva ja koko näyttö (K3.5)
+    const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true }) : null;
+    // Kuvasuhde muistiin, jotta seuraava piirto varaa pohjakuvalle tilan heti (vierityskohta ei hyppää)
+    const uimg = up && up.querySelector("img");
+    if (uimg && ker) { const talteen = () => { if (uimg.naturalWidth) kuvaSuhde[ker.planId] = uimg.naturalWidth + "/" + uimg.naturalHeight; }; if (uimg.complete) talteen(); else uimg.addEventListener("load", talteen, { once: true }); }
     // Kamerasta Valmis (K3.3): "Kirjaus tallennettu" ja + Seuraava
     if (S.jalkiToast) {
       const jt = S.jalkiToast; S.jalkiToast = null;
@@ -747,7 +754,7 @@
     },
     galleria() { Gallery.importPhotos(() => render()); },
     addKohta() { menetelmaValinta(); },
-    async maara(el) { const p = Model.kohta(el.dataset.id); if (!p) return; p.maara = Math.max(1, (p.maara || 1) + Number(el.dataset.d)); await Model.saveKohde(); const y = window.scrollY; render(); setTimeout(() => window.scrollTo(0, y), 0); },
+    async maara(el) { const p = Model.kohta(el.dataset.id); if (!p) return; p.maara = Math.max(1, (p.maara || 1) + Number(el.dataset.d)); await Model.saveKohde(); renderPaikallaan(); },
     pdfKohdat() { PlanImport.importPdf(); },
     editKohta(el) { kohtaSheet(Model.kohta(el.dataset.id)); },
     async delKohta(el) {
@@ -755,11 +762,11 @@
       if (!(await confirmSheet({ title: "Poistetaanko kohta?", text: Model.kohtaNimi(p) + ". Kohtaan liitetyt havainnot säilyvät.", ok: "Poista kohta", danger: true }))) return;
       S.kohde.suunnitelma = S.kohde.suunnitelma.filter((x) => x.id !== p.id);
       S.havainnot.forEach((h) => { if (h.suunnitelmaId === p.id) { h.suunnitelmaId = null; DB.put("havainnot", h); } });
-      await Model.saveKohde(); render();
+      await Model.saveKohde(); renderPaikallaan();
     },
     kohtaMenu(el) { App.kohtaActions(Model.kohta(el.dataset.id)); },
-    uKohta(el) { S.uAuki = S.uAuki === el.dataset.id ? null : el.dataset.id; render(); },
-    uKerros(el) { S.uKerros = el.dataset.id; render(); },
+    uKohta(el) { S.uAuki = S.uAuki === el.dataset.id ? null : el.dataset.id; renderPaikallaan(); },
+    uKerros(el) { S.uKerros = el.dataset.id; renderPaikallaan(); },
     async uPdf() { const e = Model.kerros(S.uKerros); if (e && window.PohjaPdf) await PohjaPdf.lataa(e); },
     async export() { await Export.run(false); },
     async deleteKohde() {
@@ -829,6 +836,17 @@
   }
 
   let renderSeq = 0;
+  /* Saman näkymän päivitys niin, että vierityskohta säilyy (K3.6): esim. suunnitelman kohdan avaus kohdesivulla.
+     Pohjakuva latautuu vasta piirron jälkeen, joten kohta palautetaan myös kuvien latauduttua (1,5 s ajan). */
+  const kuvaSuhde = {};   // pohjakuvan leveys/korkeus planId:n mukaan
+  async function renderPaikallaan() {
+    const y = window.scrollY, h0 = location.hash, t0 = Date.now();
+    await render();
+    if (location.hash !== h0) return;
+    const aseta = () => { if (location.hash === h0 && Date.now() - t0 < 1500 && Math.abs(window.scrollY - y) > 2) window.scrollTo(0, y); };
+    window.scrollTo(0, y);
+    app().querySelectorAll("img").forEach((i) => { if (!i.complete) i.addEventListener("load", aseta, { once: true }); });
+  }
   async function render() {
     const seq = ++renderSeq;
     const t = document.getElementById("toast");

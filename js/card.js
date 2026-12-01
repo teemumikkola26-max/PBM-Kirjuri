@@ -82,7 +82,8 @@
     }
 
     const root = document.getElementById("app");
-    const save = UI.debounce(async () => { await Model.saveHavainto(h); refreshMissing(); }, 400);
+    let poistettu = false;   // K3.6: poiston jälkeen ei tallenneta (sulkemisen tallennus palautti poistetun kirjauksen)
+    const save = UI.debounce(async () => { if (poistettu) return; await Model.saveHavainto(h); refreshMissing(); }, 400);
     let picker = null;
     // Puutteet näytetään vasta, kun tutkija yrittää sulkea havainnon (tai on avannut sen puutelistasta)
     let lisaAuki = false;
@@ -116,7 +117,7 @@
     async function runAuto() {
       const changes = await Auto.apply(h);
       if (!changes.length) return;
-      const shown = changes.filter((c) => ["menetelmä", "tulos", "tila", "rakenneosa", "rakennusosa", "kenttä", "taulukko"].includes(c.kentta));
+      const shown = changes.filter((c) => ["menetelmä", "tila", "rakenneosa", "rakennusosa", "kenttä", "taulukko"].includes(c.kentta));
       if (shown.length) toast("Sanelusta: " + shown.slice(0, 3).map((c) => c.arvo).join(", ") + (shown.length > 3 ? " ja " + (shown.length - 3) + " muuta" : ""), 3000);
       save(); paint();
     }
@@ -185,7 +186,6 @@
       const chip = (key, l, v) => out.push('<button class="chip poim" data-a="poim" data-k="' + esc(key) + '">' + (l ? "<span>" + esc(l) + "</span> " : "") + "<b>" + esc(v) + "</b></button>");
       if (h.menetelma && a.menetelma === "sanelu") chip("menetelma", "", m.nimi);
       if (h.sijainti && h.sijainti.tilaId && a.tila === "sanelu") chip("tila", "", Model.sijaintiTeksti(h.sijainti));
-      if (h.tulos && a.tulos === "sanelu") chip("tulos", "", M.TULOKSET[h.tulos] || h.tulos);
       M.kentat(h).forEach((f) => {
         if (a["k:" + f.k] !== "sanelu") return;
         if (f.t === "table") { const n = M.rivit(h, f).length; if (n) chip("k:" + f.k, f.l, n + (n === 1 ? " rivi" : " riviä")); return; }
@@ -308,14 +308,10 @@
         })() : "") +
         // 4. Kaikki tiedot
         '<details class="card vocab lisa"' + (lisaAuki ? " open" : "") + ' data-lisa><summary class="card-h"><h2>Kaikki tiedot</h2><span class="meta">' +
-          esc([h.menetelma ? m.nimi : "", h.tulos ? M.TULOKSET[h.tulos] : "", h.tulkinta ? "tulkinta" : ""].filter(Boolean).join(" · ")) + "</span></summary>" +
+          esc([h.menetelma ? m.nimi : "", h.tulkinta ? "tulkinta" : ""].filter(Boolean).join(" · ")) + "</span></summary>" +
         '<div class="card-b">' +
         '<span class="label">Menetelmä</span>' +
         '<button class="btn btn-block" data-a="menetelma" style="justify-content:space-between;margin-bottom:12px"><span>' + esc(h.menetelma ? m.nimi : "Valitse menetelmä") + autoTag("menetelma") + "</span>" + icon("back", "down") + "</button>" +
-        (m.tulosVapaa ? '<span class="label">Tulos <span class="u" style="text-transform:none;font-weight:400">(valinnainen: tulos tulee laboratoriosta)</span></span>' : '<span class="label">Tulos</span>') +
-        '<div class="chips" style="margin-bottom:12px">' +
-        '<button class="chip c-note" data-a="tulos" data-v="poikkeama" aria-pressed="' + (h.tulos === "poikkeama") + '">Poikkeama' + (h.tulos === "poikkeama" ? autoTag("tulos") : "") + "</button>" +
-        '<button class="chip c-ok" data-a="tulos" data-v="ok" aria-pressed="' + (h.tulos === "ok") + '">Ei huomautettavaa' + (h.tulos === "ok" ? autoTag("tulos") : "") + "</button></div>" +
         "</div>" +
         (mit ? '<div class="card-b mit-b">' + mit + "</div>" : "") +
         '<div class="card-b">' +
@@ -468,6 +464,7 @@
     /* Tunnistus valmistui taustalla: päivitetään vain kyseinen rivi, ettei kirjoitus keskeydy. */
     function onOcr(e) {
       if (e.detail.havaintoId !== h.id) return;
+      if (!e.detail.rowId) { M.menetelma(h.menetelma).kentat.filter((f) => f.t === "table").forEach((f) => repaintTable(f)); refreshMissing(); return; }   // K3.6: rivit havaintokuvista
       M.menetelma(h.menetelma).kentat.filter((f) => f.t === "table").forEach((f) => {
         const row = M.rivit(h, f).find((r) => r.id === e.detail.rowId);
         if (!row) return;
@@ -845,14 +842,16 @@
       }
       else if (a === "del") {
         if (!(await confirmSheet({ title: "Poistetaanko " + nro(h) + "?", text: "Havainnon kuvat ja sanelu poistetaan.", ok: "Poista havainto", danger: true }))) return;
+        poistettu = true;
         await Model.deleteHavainto(h);
         location.hash = "#/k/" + k.id;
       }
     };
 
     paint();
+    if (window.Meter && h.menetelma === "rh") Meter.kuvista(h);   // K3.6: lukemat havaintokuvista
     if (window.Sync) Sync.kesken = h.id;     // muiden muutokset tähän havaintoon haetaan vasta, kun kortti suljetaan
-    S.cleanup = () => { if (window.Sync) Sync.kesken = null; if (picker) picker.destroy(); stopDict(); save.flush(); if (window.Taidot) Taidot.havaitse(h); Learn.learn(h).then(() => Model.saveHavainto(h)).catch(() => {}); window.removeEventListener("ks-ocr", onOcr); root.oninput = root.onchange = root.onclick = null; };
+    S.cleanup = () => { if (window.Sync) Sync.kesken = null; if (picker) picker.destroy(); stopDict(); if (!poistettu) { save.flush(); if (window.Taidot) Taidot.havaitse(h); Learn.learn(h).then(() => Model.saveHavainto(h)).catch(() => {}); } window.removeEventListener("ks-ocr", onOcr); root.oninput = root.onchange = root.onclick = null; };
   }
 
   window.Card = { view };

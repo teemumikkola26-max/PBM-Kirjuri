@@ -49,11 +49,52 @@
       const n = norm(m.nimi).trim();
       if (n.length >= 5) { const i = t.indexOf(" " + n.slice(0, Math.max(5, n.length - 2))); if (i >= 0) hits.push({ id: m.id, i }); }
     });
+    // K3.6: jos tarkkaa osumaa ei ole (tai vain aistinvarainen), sallitaan yhden kirjaimen virhe sanelun alussa
+    if (!hits.some((x) => !VARALLA.includes(x.id))) { const f = sumeaMenetelma(t); if (f) return f; }
     if (!hits.length) return null;
     const tarkat = hits.filter((x) => !VARALLA.includes(x.id));
     if (tarkat.length) hits.splice(0, hits.length, ...tarkat);
     hits.sort((a, b) => a.i - b.i);
     return hits[0].id;
+  }
+
+  /* Sumea tunnistus (K3.6): puheentunnistus vaihtaa usein yhden kirjaimen ("rh-mittaas", "pintakosteis")
+     tai jakaa sanan kahtia ("pinta kosteus"). Verrataan sanelun kahdeksaa ensimmäistä sanaa (ja sanapareja)
+     vähintään kuuden kirjaimen tunnistussanoihin: sallitaan 1 virhe, pitkissä (≥ 10) 2. */
+  function lev(a, b) {
+    const m = a.length, n = b.length; if (!m) return n; if (!n) return m;
+    let prev = Array.from({ length: n + 1 }, (_, j) => j), cur = new Array(n + 1);
+    for (let i = 1; i <= m; i++) {
+      cur[0] = i;
+      for (let j = 1; j <= n; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      [prev, cur] = [cur, prev];
+    }
+    return prev[n];
+  }
+  function sumeaMenetelma(t) {
+    const sanat = t.trim().split(" ").slice(0, 8);
+    const ehdokkaat = [];
+    // Tavalliset sanat, jotka ovat yhden kirjaimen päässä tunnistussanasta (näyttö ~ näytte)
+    const OHITA = /^(näyttö|näytö|näytti|näyttä|näytt[äe]ä|avattava|kosteat?|kostean)/u;
+    sanat.forEach((w, i) => { if (!OHITA.test(w)) ehdokkaat.push({ w, i, pari: false }); if (sanat[i + 1]) ehdokkaat.push({ w: w + sanat[i + 1], i, pari: w.length > 3 }); });   // "rh mittaas": lyhyt etuliite sallii virheen
+    let paras = null;
+    M.MENETELMAT.forEach((m) => {
+      if (m.piilotettu || m.seuranta || m.kohdetaso || VARALLA.includes(m.id)) return;
+      for (const raw of methodWords(m)) {
+        const st = String(raw).toLowerCase().replace(/[^a-zåäö0-9]/g, "");
+        if (/^".*"$/.test(String(raw).trim()) || st.length < 6) continue;
+        const sallittu = st.length >= 10 ? 2 : 1;
+        for (const c of ehdokkaat) {
+          const cw = c.w.replace(/[^a-zåäö0-9]/g, "");
+          if (cw.length < st.length - 1) continue;
+          let d = 99;
+          for (let L = st.length - 1; L <= st.length + 1; L++) d = Math.min(d, lev(cw.slice(0, L), st));
+          if (c.pari && d > 0) continue;   // kahtia jaettu sana ("pinta kosteus") vain tarkkana
+          if (d <= sallittu && (!paras || c.i < paras.i || (c.i === paras.i && d < paras.d))) paras = { id: m.id, i: c.i, d };
+        }
+      }
+    });
+    return paras ? paras.id : null;
   }
 
   // Menetelmän tunnistussanat: menetelmäeditorissa muokatut tai oletukset
@@ -143,8 +184,18 @@
     ["luokka", "Luokka"], ["opettajainhuone", "Opettajainhuone"], ["liikuntasali", "Liikuntasali"], ["ruokasali", "Ruokasali"], ["neuvotteluhuone", "Neuvotteluhuone"], ["taukotila", "Taukotila"],
     ["sosiaalitila", "Sosiaalitila"], ["arkisto", "Arkisto"], ["kirjasto", "Kirjasto"], ["lepohuone", "Lepohuone"], ["vastaanotto", "Vastaanotto"], ["odotustila", "Odotustila"], ["suihkutila", "Pesuhuone"], ["inva wc", "Inva-WC"]
   ];
+  /* K3.6: mitat ja lukemat eivät ole tilatunnuksia ("125 mm", "1,25 h", "syvyys 40"). norm() poistaa pilkun,
+     joten desimaaliluku näkyy kahtena lukuna ("1 25"). Ne peitetään ennen tilan etsintää. */
+  const YKS = "(?:mm|cm|m|%|prosent\\S*|astet\\S*|aste|°c?|pa|pascal\\S*|h|tunti\\S*|tunnin|vrk|vuorokau\\S*|min|minuut\\S*|millimetri\\S*|milli\\S*|senttimetri\\S*|sentti\\S*|senti\\S*|metri\\S*|ppm|kpl|kappale\\S*|g|grammaa?|db|desibel\\S*|l s|litraa?|yksikkö\\S*|digit\\S*|p)";
+  const MITTASANA = "(?:syvyy|syvyyde|korkeu|korkeude|paksuu|lukema|lukemat|pituu|leveys|leveyde|etäisyy|tasaantumisai|lämpötil|arvo|mittaussyvyy|halkaisij|pinta-al)\\S*";
+  function peitaMitat(t) {
+    return t
+      .replace(new RegExp("(^| )\\d+(?: \\d+)? ?" + YKS + "(?= |$)", "gu"), "$1# ")
+      .replace(new RegExp("(^| )" + MITTASANA + "(?: (?:on|oli|noin|n|yli|alle))? \\d+(?: \\d+)?(?= |$)", "gu"), "$1# ");
+  }
   function detectRoom(t, kerrosId) {
     const k = S.kohde;
+    t = peitaMitat(t);
     // 1) Olemassa oleva tila tunnuksen tai nimen perusteella ("K03", "keittiössä")
     let best = null;
     const esc2 = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -278,7 +329,8 @@
       }
     }
     // Näytteenotossa tulos tulee laboratoriosta: "mikrobi" ei ole kentällä poikkeama
-    const tul = !af.tulos || (h.menetelma && M.menetelma(h.menetelma).tulosVapaa) ? null : detectTulos(t);
+    // K3.6: tulosta (Poikkeama / Ei huomautettavaa) ei enää päätellä sanelusta: valinta poistettu käyttöliittymästä
+    const tul = null;
     if (tul && canSet("tulos", h.tulos) && tul !== h.tulos) {
       h.tulos = tul; h.auto.tulos = "sanelu";
       changes.push({ kentta: "tulos", arvo: M.TULOKSET[tul] });

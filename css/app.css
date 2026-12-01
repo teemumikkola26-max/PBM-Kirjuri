@@ -587,6 +587,9 @@ details.vocab:not([open])>summary{border-bottom:none}
 .qp-chip[aria-pressed="true"]{background:#fff;color:#111;border-color:#fff}
 .qp-chip.qp-more{border-style:dashed}
 .qp-skip{display:block;margin:6px auto 0;background:none;border:0;color:#fff;opacity:.7;font:inherit;font-size:14px;padding:8px;cursor:pointer;text-decoration:underline}
+.qp-ennen-ots{font-size:18px;font-weight:700;margin:2px 2px 4px}
+.qp-ennen .qp-h{color:#ffb4a8;opacity:1}
+.qp-ennen .qp-skip{opacity:.9;font-size:15px;padding:12px}
 .qp-small .qp-m{min-height:44px;font-size:14px;font-weight:550;padding:8px 10px;background:#22262a}
 .qp-m.qp-more{background:transparent;border:1px dashed rgba(255,255,255,.3)}
 /* Asetukset */
@@ -993,6 +996,9 @@ table.mittarit th,table.mittarit td{text-align:left;padding:4px 6px;border-botto
 .u-tab{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;font-size:15px;cursor:pointer}
 .u-tab[aria-selected=true]{background:var(--brand);color:#fff;font-weight:700}
 .u-plan{cursor:pointer}
+.u-plan .zctl{flex-direction:row;top:auto;bottom:6px;right:6px}
+.u-plan .zctl button{width:34px;height:34px;font-size:19px}
+.u-plan.zfull .zctl{top:calc(env(safe-area-inset-top) + 10px);bottom:auto;right:10px}
 .u-pk-vihje{margin:8px 0 10px}
 .u-eipohjaa{border:1px dashed var(--line-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .u-eipohjaa .u-sub{margin:0}

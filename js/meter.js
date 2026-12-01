@@ -598,11 +598,75 @@
     const rows = M.rivit(h, f);
     h.kentat[f.k] = rows.filter((r) => r.id !== row.id);
     if (row._ocr) {
-      if (row._ocr.kuva) await DB.del("tiedostot", row._ocr.kuva);
+      if (row._ocr.kuva && !row._ocr.havaintokuva) await DB.del("tiedostot", row._ocr.kuva);   // havaintokuva jää
       if (row._ocr.rajaus) await DB.del("tiedostot", row._ocr.rajaus);
     }
     await Model.saveHavainto(h);
   }
 
-  window.Meter = { open, review, rowState, rowIssues, removeRow, setDate, today, _lcdCrop: lcdCrop, _recognizeBest: recognizeBest, _findDisplay: findDisplay, _cropNorm: cropNorm };
+  /* ---------- Lukemat havaintokuvista (K3.6) ----------
+     RH-mittauksessa tutkija voi kuvata mittarin näytön tavallisella kameralla ja sanella perään
+     "RH-mittaus, mittaussyvyys 40 mm". Kuvat, joissa on mittarin näyttö, luetaan taustalla ja niistä
+     tulee mittausrivi (syvyys sanelusta). Kuva, jossa näyttöä ei tunnisteta, jää tavalliseksi kuvaksi.
+     Rivi viittaa havaintokuvaan (ei kopiota); rivin poisto ei poista havaintokuvaa. */
+  function syvyysSanelusta(t) {
+    t = " " + String(t || "").toLowerCase().replace(/(\d)\.(\d)/g, "$1,$2") + " ";
+    const U = "(mm|millimetri[a-zä]*|milli[a-zä]*|cm|senttimetri[a-zä]*|sentti[a-zä]*|senti[a-zä]*)";
+    let m = t.match(new RegExp("syvyy[a-zäö]*\\s+(?:on\\s+|oli\\s+|noin\\s+)?(\\d+(?:,\\d+)?)\\s?" + U + "?", "u")) ||
+      t.match(new RegExp("(\\d+(?:,\\d+)?)\\s?" + U + "\\s+(?:syvyy|syvy)", "u"));
+    if (!m) return null;
+    let v = parseFloat(m[1].replace(",", "."));
+    if (m[2] && /^(cm|sentti|senti)/.test(m[2])) v *= 10;
+    return String(Math.round(v * 10) / 10).replace(".", ",");
+  }
+  const kuvistaKesken = new Set();
+  async function kuvista(h) {
+    const C = core();
+    if (!C || !h || h.menetelma !== "rh" || kuvistaKesken.has(h.id)) return 0;
+    const f = M.kentat(h).find((x) => x.t === "table" && x.k === "mittaukset" && x.ocr);
+    if (!f) return 0;
+    h.ocrKuvat = h.ocrKuvat || [];
+    const uudet = (h.kuvat || []).filter((id) => !h.ocrKuvat.includes(id) && !M.rivit(h, f).some((r) => r._ocr && r._ocr.kuva === id));
+    if (!uudet.length) return 0;
+    kuvistaKesken.add(h.id);
+    window.LukulaiteOcr.preload();
+    const gcol = M.ryhmaSarake(f), syv = syvyysSanelusta(h.sanelu);
+    let n = 0;
+    try {
+      for (const id of uudet) {
+        h.ocrKuvat.push(id);
+        try {
+          const rec = await DB.get("tiedostot", id);
+          if (!rec || !rec.blob) continue;
+          const bmp = await createImageBitmap(rec.blob, { imageOrientation: "from-image" });
+          const full = document.createElement("canvas");
+          full.width = bmp.width; full.height = bmp.height;
+          full.getContext("2d").drawImage(bmp, 0, 0);
+          const d = findDisplay(full);
+          if (!d || d.w * d.h >= 0.9) continue;                    // ei mittarin näyttöä: tavallinen kuva
+          const crop = cropNorm(full, d);
+          const r = await recognizeBest(crop);
+          if (!r || r.values.RH == null) continue;                 // näyttöä ei saatu luettua: ei riviä
+          const cropBlob = await new Promise((res) => crop.toBlob(res, "image/jpeg", 0.9));
+          const rajaus = await DB.putFile(S.kohde.id, cropBlob, { kind: "rajaus", havaintoId: h.id });
+          // Sanelusta tehty rivi samalla syvyydellä täytetään; muuten uusi rivi
+          const rows = M.rivit(h, f);
+          let row = gcol && syv ? rows.find((x) => !x._ocr && String(x[gcol.k] || "") === syv && !x[f.ocr.RH]) : null;
+          if (!row) { row = { id: DB.uid("r_") }; if (!Array.isArray(h.kentat[f.k])) h.kentat[f.k] = []; h.kentat[f.k].push(row); }
+          row._ocr = { state: "reading", kuva: id, havaintokuva: true, rajaus, edited: {}, sharp: Math.round(C.sharpness(crop)), lcdPx: crop._srcW || null };
+          if (gcol && syv && !row[gcol.k]) row[gcol.k] = syv;
+          setDate(f, row);
+          r.how = "havaintokuvasta, näyttö paikannettu automaattisesti (versio " + APP_VERSION + ")";
+          applyResult(f, row, r);
+          h.vahvistettu = false;
+          n++;
+        } catch (e) { console.warn("kuvista", e); }
+      }
+      if (Model.havainto(h.id)) await Model.saveHavainto(h);
+      if (n) window.dispatchEvent(new CustomEvent("ks-ocr", { detail: { havaintoId: h.id } }));
+    } finally { kuvistaKesken.delete(h.id); }
+    return n;
+  }
+
+  window.Meter = { open, review, rowState, rowIssues, removeRow, setDate, today, kuvista, _syvyysSanelusta: syvyysSanelusta, _lcdCrop: lcdCrop, _recognizeBest: recognizeBest, _findDisplay: findDisplay, _cropNorm: cropNorm };
 })();

@@ -74,7 +74,7 @@
     if (!h.kuvat.length && !h.sanelu && !(h.aanitteet || []).length) lisaa("kuva", "kuva tai sanelu", "kuva");
     if (!h.sijainti || !h.sijainti.tilaId) lisaa("tila", "tila", "tila");
     if (!h.menetelma) lisaa("menetelma", "menetelmä", "menetelma");
-    if (!h.tulos && !m.tulosVapaa && Asetukset.get("tark.tulos")) lisaa("tulos", "tulos", "tulos");     // näytteen tulos tulee laboratoriosta
+    // K3.6: tulosta (Poikkeama / Ei huomautettavaa) ei enää kysytä
     M.kentat(h).forEach((f) => {
       if (f.t === "table") {
         const rows = M.rivit(h, f);
@@ -141,7 +141,7 @@
       if (t === "tila" && items.length > 1) body += '<button class="btn btn-sm btn-block" data-a="eipAll" style="margin-bottom:10px">Merkitse kaikki ' + items.length + " tilaa: ei pääsyä + yhteinen syy</button>";
       items.forEach((x) => {
         const hv = t === "havainto" ? Model.havainto(x.id) : null;
-        const needTulos = hv && !hv.tulos && !M.menetelma(hv.menetelma).tulosVapaa;
+        const needTulos = false;   // K3.6: tulosvalinta poistettu
         const img = hv && hv.kuvat[0] ? '<img class="todo-img" src="' + Model.url(hv.kuvat[0]) + '" alt="">' : "";
         body += '<div class="todo"><div class="tt">' + img + '<div><div class="t">' + esc(x.otsikko) + '</div><div class="s">' + esc(x.selite) + "</div></div></div>" +
           '<div class="acts">' +

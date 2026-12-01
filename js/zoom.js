@@ -97,6 +97,7 @@
       if (!pts.size) suppressUntil = 0;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, sx: st.x, sy: st.y }; moved = false; }
+      if (pts.size === 2 && e.pointerType === "touch") { start = null; moved = true; return; }   // kosketuksen nipistys: touch-tapahtumat alla
       if (pts.size === 2) {
         const [a, b] = [...pts.values()];
         start = { pinch: true, d: dist(a, b), z: st.z, mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, sx: st.x, sy: st.y };
@@ -132,6 +133,36 @@
       } else if (!pts.size) start = null;
     };
     wrap.addEventListener("pointerup", end);
+    // Kahden sormen nipistys kosketusnäytöllä (K3.5). Touch-tapahtumat, koska selain voi katkaista
+    // pointer-tapahtumat (pointercancel), jos se ehtii tulkita ensimmäisen sormen liikkeen sivun vieritykseksi.
+    let tp = null;
+    const tDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const tMid = (t) => [(t[0].clientX + t[1].clientX) / 2, (t[0].clientY + t[1].clientY) / 2];
+    wrap.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 2 || e.target.closest(".zctl")) return;
+      const m = tMid(e.touches);
+      tp = { d: tDist(e.touches) || 1, z: st.z, mx: m[0], my: m[1], sx: st.x, sy: st.y };
+      start = null; moved = true;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+    wrap.addEventListener("touchmove", (e) => {
+      if (!tp || e.touches.length < 2) return;
+      if (e.cancelable) e.preventDefault();
+      const s = size(), m = tMid(e.touches);
+      const z2 = Math.max(1, Math.min(MAXZ, tp.z * tDist(e.touches) / tp.d));
+      const px = tp.mx - s.left, py = tp.my - s.top;
+      st.x = px - s.ox - (px - s.ox - tp.sx) * (z2 / tp.z) + (m[0] - tp.mx);
+      st.y = py - s.oy - (py - s.oy - tp.sy) * (z2 / tp.z) + (m[1] - tp.my);
+      st.z = z2;
+      apply();
+    }, { passive: false });
+    const tEnd = (e) => {
+      if (!tp || e.touches.length >= 2) return;
+      tp = null; suppressUntil = Date.now() + 400;
+      if (e.touches.length === 1) { const t = e.touches[0]; start = { x: t.clientX, y: t.clientY, sx: st.x, sy: st.y }; }   // jäljelle jäänyt sormi jatkaa siirtona
+    };
+    wrap.addEventListener("touchend", tEnd);
+    wrap.addEventListener("touchcancel", tEnd);
     wrap.addEventListener("pointercancel", end);
     // Veto tai nipistys ei ole napautus
     wrap.addEventListener("click", (e) => {
