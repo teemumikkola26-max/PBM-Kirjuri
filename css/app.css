@@ -1032,3 +1032,46 @@ a.row.u-kal,a.row.u-lt{background:var(--raised);border:1px solid var(--line);bor
 .os-p .grow{flex:1;min-width:0}
 .os-p .os-st{flex:0 0 auto;max-width:45%}
 .toast.has-act{min-width:300px;max-width:calc(100vw - 32px)}
+
+/* ---- K3.7: selkeytetty kohdesivu ---- */
+.topbar.tb-wrap{align-items:flex-start}
+.topbar.tb-wrap .tb-title{padding-top:2px}
+.topbar.tb-wrap .tb-title h1{white-space:normal;overflow:visible;line-height:1.25}
+.topbar.tb-wrap .tb-title .sub{white-space:normal}
+.u-seur{display:flex;align-items:center;gap:12px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:-4px 0 12px;text-decoration:none;color:var(--ink);min-height:var(--tap)}
+.u-seur .grow{display:flex;flex-direction:column;min-width:0}
+.u-seur-k{font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.u-seur-t{font-size:15.5px;font-weight:650}
+.u-seur-s{font-size:13px;color:var(--muted)}
+.u-seur-a{display:flex;align-items:center;gap:2px;font-size:14px;font-weight:700;color:var(--safety);white-space:nowrap}
+.u-seur-a .i{width:16px;height:16px}
+.u-ennen{padding:0}
+.u-ennen-ots{font-size:16px;margin:0;padding:12px 14px 2px}
+.u-ennen .row.u-kal{margin:0;border:0;border-radius:0;box-shadow:none}
+.u-lt-huom{border-top:1px solid #ece8de}
+.u-lt-huom > summary{list-style:none;cursor:pointer}
+.u-lt-huom > summary::-webkit-details-marker{display:none}
+.u-lt-huom > summary .i:first-child{color:var(--note)}
+.u-lt-huom[open] > summary .i:last-child{transform:rotate(180deg)}
+.u-lt-sis{padding:0 14px 12px;font-size:14.5px}
+.u-lt-sis .u-lt-aiemmat > summary{display:none}
+.u-lt-sis .u-lt-aiemmat .card-b{padding:0}
+.u-pk-ker{font-weight:600;color:var(--muted)}
+.u-plan.u-rajattu{overflow:hidden}
+.u-plan .zctl{top:6px;right:6px}
+.u-plan .zctl button{width:36px;height:36px}
+.u-plan .pin.room{font-size:9px;padding:1px 3px;border-width:1px;border-radius:4px;border-style:solid;background-color:rgba(255,255,255,.92)}
+.u-plan .pin.room.st-none{border:1px solid var(--none-line)}
+.u-seurrivi{background:#fff;border:1px solid var(--line);border-radius:12px;margin-bottom:12px}
+.u-seur-ik{width:20px;height:20px;border-radius:4px;background:var(--pin-neutral);flex-shrink:0}
+
+/* ---- K3.7: selkeytetty kirjausnäkymä ---- */
+.sijainti-rivi .merk-pohja{flex-shrink:0;align-self:center;white-space:nowrap}
+.tulkinta-lisaa{display:flex;align-items:center;gap:12px;width:100%;background:#fff;border:1px dashed var(--line-strong);border-radius:12px;padding:10px 14px;margin-bottom:12px;min-height:var(--tap);text-align:left;cursor:pointer;color:var(--ink)}
+.tulkinta-lisaa .tl-plus{font-size:20px;font-weight:700;color:var(--muted);width:20px;text-align:center}
+.tulkinta-lisaa > span:last-child{display:flex;flex-direction:column}
+.tulkinta-lisaa .t{font-weight:600;font-size:15px}
+.tulkinta-lisaa .s{font-size:13px;color:var(--muted)}
+.card.aukot.ok .card-b{padding:10px 14px;font-size:14.5px;color:var(--ok);flex-wrap:nowrap}
+.ali-valinnat{margin:4px 0 8px}
+.kirjaus .lisa .aiemmat{margin:12px 0 0}

@@ -76,6 +76,18 @@
   }
 
   /* Kortti kohteen etusivulle */
+  /* K3.7: kohdesivulla yksi rivi, kun laitteita on asennettu */
+  function kohdeRivi() {
+    const k = S.kohde, all = sorted().filter((x) => !tyhja(x));
+    if (!all.length) return "";
+    const kaynnissa = all.filter((x) => !x.loppu), vajaat = all.filter((x) => puutteet(x).length).length;
+    const kuvaus = (x) => tunnus(x) + (x.sijainti.tilaId && Model.tila(x.sijainti.tilaId) ? " " + (Model.tila(x.sijainti.tilaId).tunnus || Model.tilaNimi(Model.tila(x.sijainti.tilaId))) : "") +
+      (onPaine(x) && x.verrattuna ? " → " + (x.verrattuna === "ulko" ? "ulko" : ((Model.tila(x.verrattuna) || {}).tunnus || "")) : "");
+    const sub = (kaynnissa.length ? kaynnissa.length + (kaynnissa.length === 1 ? " laite käynnissä: " : " laitetta käynnissä: ") + kaynnissa.slice(0, 3).map(kuvaus).join(", ") + (kaynnissa.length > 3 ? " …" : "") : "Kaikki laitteet noudettu") +
+      (vajaat ? " · tietoja puuttuu " + vajaat : "");
+    return '<a class="row u-seurrivi" href="#/k/' + k.id + '/seuranta" style="text-decoration:none;color:inherit">' + '<span class="u-seur-ik" aria-hidden="true"></span>' +
+      '<div class="grow"><div class="t">Olosuhdeseuranta</div><div class="s">' + esc(sub) + "</div></div>" + icon("back", "flip") + "</a>";
+  }
   function kohdeCard() {
     const k = S.kohde, all = list().filter((x) => !tyhja(x));
     const vajaat = all.filter((x) => puutteet(x).length).length;
@@ -326,5 +338,5 @@
     if (S.kohde.pilvi && window.Sync) Sync.soon();
     return x;
   }
-  window.Seuranta = { view, pinsHtml, kohdeCard, puutteet, tunnus, list, sorted, PREFIX, onSeuranta, kirjauksesta, suuntaLause, suuntaRivi, suuntaSanelusta, onPaine, verrNimi };
+  window.Seuranta = { view, pinsHtml, kohdeCard, kohdeRivi, puutteet, tunnus, list, sorted, PREFIX, onSeuranta, kirjauksesta, suuntaLause, suuntaRivi, suuntaSanelusta, onPaine, verrNimi };
 })();

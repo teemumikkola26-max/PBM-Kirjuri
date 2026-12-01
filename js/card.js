@@ -147,17 +147,22 @@
         (h.sijainti.tilaId ? "&tila=" + h.sijainti.tilaId : "") + (h.sijainti.kerrosId ? "&kerros=" + h.sijainti.kerrosId : "") +
         (h.menetelma === "avaus" && mid === "nayte" && h.kentat.tunnus ? "&avaus=" + encodeURIComponent(h.kentat.tunnus) : "");
     }
-    function aliHtml() {
-      const emo = h.emo && Model.havainto(h.emo), ls = lapset(), val = aliValinnat();
+    /* K3.7: osa = "linkit" (Osa havaintoa / Tässä tehty, pääsivulla) tai "valinnat" (Tee samassa kohdassa, Kaikki tiedot -osiossa) */
+    function aliHtml(osa) {
+      const emo = osa === "valinnat" ? null : h.emo && Model.havainto(h.emo), ls = osa === "valinnat" ? [] : lapset(), val = osa === "linkit" ? [] : aliValinnat();
       if (!emo && !ls.length && !val.length) return "";
       const rivi = (x) => '<button class="row" data-a="avaahav" data-id="' + x.id + '" style="width:100%;text-align:left;background:none;border:0;padding:8px 0"><div class="grow"><div class="t">' +
         esc(nro(x) + " · " + M.menetelma(x.menetelma).nimi + (x.kentat.tunnus ? " " + x.kentat.tunnus : "")) + '</div><div class="s">' +
         esc([x.kentat.tyyppi, x.tulos ? M.TULOKSET[x.tulos] : ""].filter(Boolean).join(" · ") || (x.sanelu || "").slice(0, 60)) + "</div></div>" + icon("back", "flip") + "</button>";
+      if (osa === "valinnat") return '<div class="ali-valinnat">' + (val.length ? '<span class="label" style="margin-top:6px">Tee samassa kohdassa' + (h.kentat.tunnus ? " (" + esc(h.kentat.tunnus) + ")" : "") + '</span><div class="chips">' +
+          val.map((id) => '<button class="chip" data-a="ali" data-m="' + id + '">+ ' + esc(M.menetelma(id).nimi) + "</button>").join("") + "</div>" +
+          '<select data-a="alimuu" style="margin-top:8px"><option value="">+ Muu menetelmä samassa kohdassa…</option>' + M.havaintoMenetelmat().filter((x) => x.id !== h.menetelma && !val.includes(x.id) && M.taso(x) !== "kohde")
+            .map((x) => '<option value="' + x.id + '">' + esc(x.nimi) + "</option>").join("") + "</select>" : "") + "</div>";
       return '<section class="card ali"><div class="card-b">' +
         (emo ? '<p class="hint" style="margin:0 0 8px">Osa havaintoa ' + '<button class="link" data-a="avaahav" data-id="' + emo.id + '">' + esc(nro(emo) + " " + M.menetelma(emo.menetelma).nimi + (emo.kentat.tunnus ? " " + emo.kentat.tunnus : "")) + "</button></p>" : "") +
         (ls.length ? '<span class="label">Tässä tehty</span>' + ls.map(rivi).join("") : "") +
-        (val.length ? '<span class="label" style="margin-top:6px">Tee samassa kohdassa myös' + (h.kentat.tunnus ? " (" + esc(h.kentat.tunnus) + ")" : "") + '</span><div class="chips">' +
-          val.map((id) => '<button class="chip" data-a="ali" data-m="' + id + '">' + icon("cam") + " " + esc(M.menetelma(id).nimi) + "</button>").join("") + "</div>" +
+        (val.length ? '<span class="label" style="margin-top:6px">Tee samassa kohdassa' + (h.kentat.tunnus ? " (" + esc(h.kentat.tunnus) + ")" : "") + '</span><div class="chips">' +
+          val.map((id) => '<button class="chip" data-a="ali" data-m="' + id + '">+ ' + esc(M.menetelma(id).nimi) + "</button>").join("") + "</div>" +
           // Minkä tahansa kohtatason menetelmän voi lisätä (taulukko: Taso)
           '<select data-a="alimuu" style="margin-top:8px"><option value="">Muu menetelmä…</option>' + M.havaintoMenetelmat().filter((x) => x.id !== h.menetelma && !val.includes(x.id) && M.taso(x) !== "kohde")
             .map((x) => '<option value="' + x.id + '">' + esc(x.nimi) + "</option>").join("") + "</select>" : "") +
@@ -174,6 +179,7 @@
        3. Raporttia varten vielä: vain puuttuvat, napautus avaa vastauksen,
        4. Kaikki tiedot (menetelmän kentät, tulkinta, alimenetelmät) suljettuna. ---------- */
     let aukkoAuki = /[?&]puutteet=1/.test(location.hash) ? "__eka" : null;
+    let aukkoSuljettu = false, tulkintaAuki = false;   // K3.7
 
     function miniPohjaHtml() {
       const p = h.sijainti && h.sijainti.piste, ke = h.sijainti && Model.kerros(h.sijainti.kerrosId);
@@ -186,9 +192,17 @@
       const chip = (key, l, v) => out.push('<button class="chip poim" data-a="poim" data-k="' + esc(key) + '">' + (l ? "<span>" + esc(l) + "</span> " : "") + "<b>" + esc(v) + "</b></button>");
       if (h.menetelma && a.menetelma === "sanelu") chip("menetelma", "", m.nimi);
       if (h.sijainti && h.sijainti.tilaId && a.tila === "sanelu") chip("tila", "", Model.sijaintiTeksti(h.sijainti));
+      // K3.7: mittausrivit (sanelusta tai kuvasta) lukemina: "30 mm: RH 82 % · T 20,5 °C"
+      M.kentat(h).filter((f) => f.t === "table").forEach((f) => {
+        const g = M.ryhmaSarake(f), cols = (f.sarakkeet || []).filter((c) => c.mittaus);
+        M.rivit(h, f).filter((x) => x._sanelu || x._saneltu || x._ocr).slice(0, 4).forEach((row) => {
+          const arvot = cols.filter((c) => row[c.k] != null && String(row[c.k]) !== "").map((c) => c.l + " " + row[c.k] + (c.u ? " " + c.u : ""));
+          if (arvot.length) out.push('<button class="chip poim" data-a="poim" data-k="k:' + esc(f.k) + '">' + (g && row[g.k] ? "<span>" + esc(row[g.k] + (g.u ? " " + g.u : "")) + ":</span> " : "") + "<b>" + esc(arvot.join(" · ")) + "</b></button>");
+        });
+      });
       M.kentat(h).forEach((f) => {
         if (a["k:" + f.k] !== "sanelu") return;
-        if (f.t === "table") { const n = M.rivit(h, f).length; if (n) chip("k:" + f.k, f.l, n + (n === 1 ? " rivi" : " riviä")); return; }
+        if (f.t === "table") return;   // K3.7: taulukon rivit alla lukemina
         const v = h.kentat[f.k];
         if (v != null && String(v).trim() !== "") chip("k:" + f.k, f.l, v + (f.u ? " " + f.u : ""));
       });
@@ -197,7 +211,7 @@
         if (key === "akkOsa" && window.AKK) { const d = AKK.OSIOT.find((x) => x.id === h.akkOsa); if (d) chip(key, "Osio", d.luku + " " + d.nimi); }
         if (key === "kaOsa" && window.KAData) { const d = KAData.OSAT.find((x) => x.id === h.kaOsa); if (d) chip(key, "Osa", d.nimi); }
       });
-      return out.length ? '<div class="poimitut"><span class="label">Tekstistä poimittu · napauta korjataksesi</span><div class="chips">' + out.join("") + "</div></div>" : "";
+      return out.length ? '<div class="poimitut"><span class="label">Tunnistettu · napauta korjataksesi</span><div class="chips">' + out.join("") + "</div></div>" : "";
     }
 
     function aukkoEditori(x) {
@@ -231,7 +245,7 @@
 
     function aukotHtml() {
       const au = Check.havaintoAukot(h);
-      if (aukkoAuki === "__eka") aukkoAuki = au[0] ? au[0].key : null;
+      if (aukkoAuki === "__eka" || (aukkoAuki === null && !aukkoSuljettu)) aukkoAuki = au[0] ? au[0].key : null;   // K3.7: ensimmäinen puute auki valmiiksi
       const ohi = h.eiTiedossa || [];
       if (!au.length) {
         return '<section class="card aukot ok"><div class="card-b">' + icon("ok") + " <b>Raporttia varten kaikki tarvittava on kirjattu.</b>" +
@@ -241,8 +255,7 @@
         au.map((x) => '<div class="aukko' + (aukkoAuki === x.key ? " auki" : "") + '">' +
           '<button class="row" data-a="aukko" data-k="' + esc(x.key) + '" aria-expanded="' + (aukkoAuki === x.key) + '"><span class="aukko-pallo"></span><div class="grow"><div class="t">' + esc(x.l.charAt(0).toUpperCase() + x.l.slice(1)) + "</div></div>" + icon("back", aukkoAuki === x.key ? "up" : "down") + "</button>" +
           (aukkoAuki === x.key ? aukkoEditori(x) : "") + "</div>").join("") +
-        '<p class="hint" style="margin:8px 14px 12px">Kirjauksen voi tallentaa aina. Puuttuvat voi täydentää myöhemmin, ja AI täydentää raporttiluonnokseen sen, minkä tekstistä ja kuvista voi päätellä.' +
-        (ohi.length ? ' <button class="link" data-a="eitiedpalauta">Ei tiedossa: ' + ohi.length + " · palauta</button>" : "") + "</p></section>";
+        (ohi.length ? '<p class="hint" style="margin:8px 14px 12px"><button class="link" data-a="eitiedpalauta">Ei tiedossa: ' + ohi.length + " · palauta</button></p>" : "") + "</section>";
     }
 
     function paint() {
@@ -267,7 +280,7 @@
               ? '<p class="hint" style="margin:0 0 10px">Kohteessa ei ole asuntoja, joten asuntoa ei kysytä. <button class="link" data-a="asuntoja" data-v="1">Kohteessa on asuntoja</button></p>'
               : (h.kentat.asunto ? "" : '<button class="chip" data-a="asuntoja" data-v="0" style="margin:0 0 10px">Ei asuntoja (esim. omakotitalo)</button>'))
             : "") +
-          '<div class="grid2">' + shownF.map((f) => f.t === "table" ? tableHtml(f, false) : fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && (h.auto["k:" + f.k] === "sanelu" || h.auto["k:" + f.k] === "taito") ? h.auto["k:" + f.k] : false, false)).join("") + "</div>" +
+          '<div class="grid2">' + shownF.filter((f) => f.t !== "table").map((f) => fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && (h.auto["k:" + f.k] === "sanelu" || h.auto["k:" + f.k] === "taito") ? h.auto["k:" + f.k] : false, false)).join("") + "</div>" +
           (vihje ? '<p class="hint vihje" style="margin:4px 0 10px"><b>Muista:</b> ' + esc(vihje) + "</p>" : "") +
           (h.menetelma === "paine" ? (() => {
             const t = Model.tila(h.sijainti && h.sijainti.tilaId), a = t ? Model.tilaNimi(t) : "kirjauksen tila", v = String(h.kentat.verrattuna || "").trim();
@@ -278,11 +291,16 @@
             '<p class="hint" style="margin:0 0 8px">Merkitsee tyhjät tarkistuskohdat kunnossa-arvolla. Sanele tai valitse ensin puutteet.</p>' : "") +
           (hiddenF.length ? '<div class="valinn"><span class="label">Muut tiedot <span class="u" style="text-transform:none;font-weight:400">· valinnaisia, kirjaa jos tiedossa</span></span>' +
             '<div class="chips more-fields">' + hiddenF.map((f) => '<button class="chip" data-a="addfield" data-k="' + f.k + '">+ ' + esc(f.l) + "</button>").join("") + "</div></div>" : "") +
-          (m.kentat.some((f) => f.mittaus || (f.t === "table" && (f.sarakkeet || []).some((c) => c.mittaus)))
-            ? '<p class="hint">Oranssi lukema: tarkista napauttamalla. Mikrofoni: luku tuli sanelusta.</p>' : "") +
+          (m.kentat.some((f) => f.mittaus) ? '<p class="hint">Oranssi lukema: tarkista napauttamalla. Mikrofoni: luku tuli sanelusta.</p>' : "") +
           "</div>"
         : "";
 
+      // K3.7: mittaustaulukot omana korttinaan pääsivulla (ennen piilossa Kaikki tiedot -osiossa)
+      const taulukot = shownF.filter((f) => f.t === "table");
+      const liputettu = taulukot.some((f) => M.rivit(h, f).some((x) => window.Meter && Meter.rowState(x) === "flagged"));
+      const mittaukset = taulukot.length ? '<section class="card mittaukset-kortti"><div class="card-b">' + taulukot.map((f) => tableHtml(f, false)).join("") +
+        (liputettu ? '<p class="hint" style="margin:6px 0 0">Oranssi lukema: tarkista napauttamalla.</p>' : "") + "</div></section>" : "";
+      const kerrosPohja = h.sijainti && h.sijainti.kerrosId && (Model.kerros(h.sijainti.kerrosId) || {}).planId;
       root.innerHTML = App.topbar({ title: nro(h) + (h.menetelma ? " · " + m.nimi : " · Kirjaus"), sub: Model.sijaintiTeksti(h.sijainti) || "Sijainti puuttuu", back: "#/k/" + k.id }) +
         '<main class="view no-nav kirjaus">' +
         // 1. Kuvat ja sijainti
@@ -290,25 +308,30 @@
         '<a class="thumb-add" href="#/k/' + k.id + "/kuvaus/" + h.id + '" aria-label="Lisää kuvia">' + icon("cam") + "<span>" + (h.kuvat.length ? "Lisää" : "Ota kuva") + "</span></a></div>" +
         '<div class="sijainti-rivi">' + miniPohjaHtml() +
         '<button class="btn grow" data-a="loc" style="justify-content:flex-start">' + icon("pin") + "<span>" + esc(Model.sijaintiTeksti(h.sijainti) || "Valitse sijainti") +
-        (h.sijainti.piste ? "" : (h.sijainti.tilaId ? ' <span class="u">· ei merkitty pohjaan</span>' : "")) + autoTag("tila") + "</span></button></div>" +
+        autoTag("tila") + "</span></button>" +
+        (!h.sijainti.piste && kerrosPohja ? '<button class="btn btn-sm merk-pohja" data-a="loc">Merkitse pohjaan</button>' : "") + "</div>" +
         (h.ristiriita ? '<div class="alert">' + icon("alert") + "<div><b>Toinen tutkija muokkasi tätä kirjausta samaan aikaan.</b> Pilvessä ollut versio on alla. Korvautunut versio (" + esc([h.ristiriita.tekija, UI.pvm(h.ristiriita.aika)].filter(Boolean).join(", ")) + "): <i>" + esc(h.ristiriita.sanelu || "–") + "</i>" +
           '<div style="display:flex;gap:8px;margin-top:8px;flex-wrap:wrap"><button class="btn btn-sm" data-a="rr-oma">Palauta korvautunut versio</button><button class="btn btn-sm" data-a="rr-ok">Pidä nykyinen</button></div></div></div>' : "") +
         // 2. Havainnot yhdessä tekstissä
         '<section class="card"><div class="card-b">' +
         '<textarea class="autogrow havaintoteksti" data-t="sanelu" aria-label="Havainnot" placeholder="Havainnot, mittaukset ja tiedot. Sanele tai kirjoita: esim. ”PKO lattia ovensuussa koholla, laattojen saumoissa tummumaa”">' + esc(h.sanelu) + "</textarea>" +
-        '<div class="dict-prev" data-prev="sanelu"></div>' + audio + poimitutHtml() +
-        (window.Katselmus ? Katselmus.aiemmatTilassaHtml(h.sijainti.tilaId) : "") + "</div></section>" +
+        '<div class="dict-prev" data-prev="sanelu"></div>' + audio + poimitutHtml() + "</div></section>" +
         // 3. Puuttuvat
         '<div data-aukot>' + aukotHtml() + "</div>" +
-        aliHtml() +
+        mittaukset + aliHtml("linkit") +
+        // Alustava tulkinta erillään havainnosta (K3.7: pääsivulla, avautuu napautuksella)
+        (h.tulkinta || tulkintaAuki
+          ? '<section class="card"><div class="card-b"><div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Alustava tulkinta</span>' + dictBtnHtml("tulkinta") + "</div>" +
+            '<textarea class="autogrow" data-t="tulkinta" aria-label="Alustava tulkinta" placeholder="Tutkijan oma arvio, esim. todennäköinen syy">' + esc(h.tulkinta) + "</textarea>" +
+            '<div class="dict-prev" data-prev="tulkinta"></div></div></section>'
+          : '<button class="tulkinta-lisaa" data-a="tulkintaauki"><span class="tl-plus">+</span><span><span class="t">Alustava tulkinta</span><span class="s">Oma arvio erillään havainnosta, esim. todennäköinen syy</span></span></button>') +
         (h.menetelma === "tiiviys" && window.Tiiviys ? (() => {
           const t = h.tiiviys ? Tiiviys.tulokset(h) : null;
           return '<section class="card"><div class="card-b"><a class="btn btn-block" href="#/k/' + k.id + "/tiiviys/" + h.id + '">' + icon("edit") + "Mittauslaskuri: ala, vaippa ja tilavuus</a>" +
             (t && t.ala ? '<p class="hint" style="margin:8px 0 0">Laskettu: ' + esc(String(Math.round(t.ala * 10) / 10).replace(".", ",")) + " m², " + esc(String(Math.round(t.tilavuus * 10) / 10).replace(".", ",")) + " m³, vaippa " + esc(String(Math.round(t.vaippa * 10) / 10).replace(".", ",")) + " m²</p>" : "") + "</div></section>";
         })() : "") +
         // 4. Kaikki tiedot
-        '<details class="card vocab lisa"' + (lisaAuki ? " open" : "") + ' data-lisa><summary class="card-h"><h2>Kaikki tiedot</h2><span class="meta">' +
-          esc([h.menetelma ? m.nimi : "", h.tulkinta ? "tulkinta" : ""].filter(Boolean).join(" · ")) + "</span></summary>" +
+        '<details class="card vocab lisa"' + (lisaAuki ? " open" : "") + ' data-lisa><summary class="card-h"><h2>Kaikki tiedot</h2><span class="meta">Menetelmä, kohta, poisto</span></summary>' +
         '<div class="card-b">' +
         '<span class="label">Menetelmä</span>' +
         '<button class="btn btn-block" data-a="menetelma" style="justify-content:space-between;margin-bottom:12px"><span>' + esc(h.menetelma ? m.nimi : "Valitse menetelmä") + autoTag("menetelma") + "</span>" + icon("back", "down") + "</button>" +
@@ -320,17 +343,15 @@
           AKK.OSIOT.map((d) => '<option value="' + d.id + '"' + (h.akkOsa === d.id ? " selected" : "") + ">" + esc(d.luku + " " + d.nimi) + "</option>").join("") + "</select></label>" : "") +
         (window.Kuntoarvio && Kuntoarvio.aktiivinen() ? '<label class="field"><span>Kuntoarvion rakennusosa' + autoTag("kaOsa") + '</span><select data-a="kaosa"><option value="">Ei liitetty</option>' +
           KAData.RYHMAT.map((r) => '<optgroup label="' + esc(r.nimi) + '">' + KAData.OSAT.filter((d) => d.r === r.id).map((d) => '<option value="' + d.id + '"' + (h.kaOsa === d.id ? " selected" : "") + ">" + esc(d.nimi) + "</option>").join("") + "</optgroup>").join("") + "</select></label>" : "") +
-        '<div style="display:flex;justify-content:space-between;align-items:center"><span class="label">Alustava tulkinta</span>' + dictBtnHtml("tulkinta") + "</div>" +
-        '<textarea class="autogrow" data-t="tulkinta" aria-label="Alustava tulkinta" placeholder="Tutkijan oma arvio, esim. todennäköinen syy">' + esc(h.tulkinta) + "</textarea>" +
-        '<div class="dict-prev" data-prev="tulkinta"></div>' +
-        '<button class="btn btn-block" data-a="next" style="margin-top:14px">' + icon("cam") + "Uusi kirjaus samaan tilaan</button>" +
-        '<button class="btn btn-danger btn-block" data-a="del" style="margin-top:8px">' + icon("trash") + "Poista kirjaus</button>" +
+        aliHtml("valinnat") +
+        (window.Katselmus ? Katselmus.aiemmatTilassaHtml(h.sijainti.tilaId) : "") +
+        '<button class="btn btn-danger btn-block" data-a="del" style="margin-top:14px">' + icon("trash") + "Poista kirjaus</button>" +
         "</div></details>" +
         "</main>" +
         '<div class="actionbar kirjaus-palkki">' +
         '<a class="btn" href="#/k/' + k.id + "/kuvaus/" + h.id + '">' + icon("cam") + "Lisää kuva</a>" +
-        '<button type="button" class="btn dict-btn" data-dictbtn="sanelu" aria-label="Sanele lisää: pidä pohjassa">' + icon("mic") + '<span data-dl="sanelu">Sanele lisää</span></button>' +
-        '<button class="btn btn-primary wide" data-a="valmis">' + icon("ok") + "Tallenna</button></div>";
+        '<button type="button" class="btn dict-btn" data-dictbtn="sanelu" aria-label="Sanele: pidä pohjassa">' + icon("mic") + '<span data-dl="sanelu">Sanele</span></button>' +
+        '<button class="btn btn-primary wide" data-a="valmis">' + icon("ok") + "Valmis</button></div>";
       bindDict();
       UI.autogrow(root);
       const lisa = root.querySelector("[data-lisa]");
@@ -813,7 +834,8 @@
         toast(n ? "Tallennettu. Raporttia varten puuttuu " + n + (n === 1 ? " tieto." : " tietoa.") : "Tallennettu", 2500);
         location.hash = "#/k/" + k.id;
       }
-      else if (a === "aukko") { aukkoAuki = aukkoAuki === b.dataset.k ? null : b.dataset.k; paintAukot(); }
+      else if (a === "aukko") { if (aukkoAuki === b.dataset.k) aukkoSuljettu = true; aukkoAuki = aukkoAuki === b.dataset.k ? null : b.dataset.k; paintAukot(); }
+      else if (a === "tulkintaauki") { tulkintaAuki = true; paint(); const ta = root.querySelector('textarea[data-t="tulkinta"]'); if (ta) ta.focus(); }
       else if (a === "aukkook") { if (aukkoAuki === "tyyppikilpi") { h.tyyppikilpi = true; save(); } save.flush(); aukkoAuki = null; paint(); }
       else if (a === "eitied") {
         h.eiTiedossa = (h.eiTiedossa || []).filter((x) => x !== b.dataset.k).concat(b.dataset.k);

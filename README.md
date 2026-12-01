@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K3.6
+## Tila: versio K3.7
 
 | Valmis | Kuvaus |
 |---|---|
@@ -38,6 +38,8 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | RH-lukemat havaintokuvasta (K3.6) | RH-mittauksessa mittarin näytön voi kuvata tavallisella kameralla ja sanella "RH-mittaus, mittaussyvyys 40 mm": näyttö luetaan kuvasta taustalla ja siitä tulee mittausrivi syvyyksineen. Kuva, jossa näyttöä ei ole, jää tavalliseksi kuvaksi (`Meter.kuvista`) |
 | Tulosvalinta poistettu (K3.6) | *Poikkeama* / *Ei huomautettavaa* pois kirjauksesta, viimeistelystä ja puutteista; tulosta ei päätellä sanelusta |
 | Korjaukset (K3.6) | Poista kirjaus poistaa kirjauksen (ennen sulkemisen tallennus palautti sen). Kohdesivun suunnitelman kohdan avaus ei vieritä sivua ylös (pohjakuvan korkeus varataan etukäteen) |
+| Selkeytetty kohdesivu (K3.7) | Ylhäältä alas: Uusi kirjaus, yksi rivi *Seuraavaksi suunnitelmasta* (Kirjaa avaa kameran siihen kohtaan), ennen ensimmäistä kirjausta *Ennen lähtöä* (kalusto ja lähtötietojen huomiot ja aiemmat tutkimukset), pohjakuva rajattuna piirustusalueeseen (vain Koko näyttö -painike, zoomaus sormilla), olosuhdeseuranta vain kun laitteita on, suunnitelma (punainen vain puutteelle), Viimeistele. Raporttityyppi otsikon alla; vaihto, pohjakuvan merkinnät ja PDF *Lisää toimintoja* -kohdassa. Tallennuspilleri vain pilvikäytössä |
+| Selkeytetty kirjausnäkymä (K3.7) | Tunnistetut tiedot ja lukemat ("30 mm: RH 82 % · T 20,5 °C") tekstin alla, ensimmäinen puuttuva tieto valmiiksi auki, mittaustaulukot omassa Mittaukset-kortissa, *+ Alustava tulkinta* pääsivulla, Merkitse pohjaan sijaintirivillä. Menetelmä, suunnitelman kohta, muut kentät, samassa kohdassa tehtävät, aiemmat tutkimukset ja poisto *Kaikki tiedot* -osiossa. Alapalkki: Lisää kuva · Sanele · Valmis |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 
@@ -124,6 +126,7 @@ for t in tests/test_*.py; do python3 $t; done
 | `test_synkronointi.py` | kaksi laitetta, kuvat, muutokset puolin ja toisin |
 | `test_k35.py` | kohdesivun pohjakuvan nipistys, loitonnus, napautus zoomattuna, sivun vieritys |
 | `test_k36.py` | Valmis-kysely, vierityskohta, poisto, sumea menetelmä, minuutit, mitat ≠ tila, tulos pois, RH-lukema kuvasta |
+| `test_k37.py` | kohdesivun järjestys, rajattu pohjakuva ja napautus, kirjausnäkymän lukemat, tulkinta, Kaikki tiedot |
 | `test_reitit_laite.py` | kaikki näkymät ilman pilveä, ei JS-virheitä |
 
 ## Tiekartta

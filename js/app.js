@@ -222,7 +222,7 @@
     return (m && nim[m[1]]) || "Takaisin";
   }
   function topbar(o) {
-    return '<header class="topbar">' +
+    return '<header class="topbar' + (o.wrap ? " tb-wrap" : "") + '">' +
       (o.back ? '<a class="tb-back tb-back-t" href="' + o.back + '">' + icon("back") + "<span>" + esc(o.backLabel || paluuTeksti(o.back)) + "</span></a>"
               : '<img class="tb-logo" src="pbm-logo.png" alt="">') +
       '<div class="tb-title"><h1>' + esc(o.title) + "</h1>" + (o.sub ? '<span class="sub">' + esc(o.sub) + "</span>" : "") + "</div>" +
@@ -394,6 +394,40 @@
       lisaRivi("#/k/" + k.id + "/lahtotiedot", "download", "Lähtötiedot", docs ? docs + " tiedostoa" : "Clauden paketti, tarjous, pohjakuvat, asiakirjat");
   }
 
+  /* K3.7: lähtötietojen huomiot ja aiemmat tutkimukset yhtenä avattavana rivinä */
+  function lahtoHuomiotHtml(k) {
+    const hu = k.huomiot || [], aiemmat = window.Katselmus ? Katselmus.aiemmat() : [];
+    if (!hu.length && !aiemmat.length) return "";
+    const rap = new Set(aiemmat.map((x) => [x.raportti, x.pvm].filter(Boolean).join(" ") || "Aiempi tutkimus")).size;
+    const sub = [hu.length ? hu.length + (hu.length === 1 ? " huomio" : " huomiota") : "", rap ? rap + (rap === 1 ? " aiempi raportti" : " aiempaa raporttia") : ""].filter(Boolean).join(" · ");
+    return '<details class="u-lt-huom"><summary class="row">' + icon("alert") + '<div class="grow"><div class="t">Lähtötiedot</div><div class="s">' + esc(sub) + "</div></div>" + icon("back", "down") + "</summary>" +
+      '<div class="u-lt-sis">' + (hu.length ? '<h3 class="as-ryhma">Huomioitavaa</h3><ul class="aiemmat-l">' + hu.map((h) => "<li>" + esc(h.teksti) + "</li>").join("") + "</ul>" : "") +
+      (aiemmat.length ? Katselmus.aiemmatKorttiHtml().replace("<details", '<details open').replace('class="card vocab"', 'class="vocab u-lt-aiemmat"') : "") + "</div></details>";
+  }
+  /* K3.7: pohjakuva rajataan piirustusalueeseen tilojen sijaintien perusteella (nimiö ja tyhjä reuna pois).
+     Rajaus on pelkkä näkymä: kuva, merkit ja napautuksen koordinaatit pysyvät koko kuvan mukaisina. */
+  function rajaaPohja(up, ker, uz) {
+    const ps = S.kohde.tilat.filter((t) => t.kerrosId === ker.id && t.pos).map((t) => t.pos);
+    if (ps.length < 3) return;
+    const img = up.querySelector("img"), inner = up.querySelector(".zinner") || up;
+    const aseta = () => {
+      const w = img.naturalWidth, h = img.naturalHeight;
+      if (!w || !h) return;
+      const xs = ps.map((p) => p.x), ys = ps.map((p) => p.y);
+      const x0 = Math.max(0, Math.min(...xs) - 0.06), x1 = Math.min(1, Math.max(...xs) + 0.06);
+      const y0 = Math.max(0, Math.min(...ys) - 0.07), y1 = Math.min(1, Math.max(...ys) + 0.07);
+      if ((x1 - x0) * (y1 - y0) > 0.8) return;      // rajaus ei juuri muuttaisi mitään
+      const lev = 1 / (x1 - x0);
+      up.style.aspectRatio = ((x1 - x0) * w) + " / " + ((y1 - y0) * h);
+      inner.style.width = (lev * 100) + "%";
+      inner.style.marginLeft = (-x0 * lev * 100) + "%";
+      inner.style.marginTop = (-y0 * lev * (h / w) * 100) + "%";   // marginaali-% lasketaan leveydestä
+      up.classList.add("u-rajattu");
+      if (uz && uz.state.z <= 1.01) uz.reset();
+    };
+    if (img.complete && img.naturalWidth) aseta(); else img.addEventListener("load", aseta, { once: true });
+  }
+
   /* ---------------- Näkymä: kohdesivu ----------------
      Kenttälomakkeen selkeys: yksi sivu ylhäältä alas (kohde, seuraavaksi, suunnitelma ja sen
      kirjaukset, muistiinpanot, pohjakuva ja liitteet, Viimeistele, lisää toimintoja).
@@ -416,8 +450,10 @@
     } else if (nx) {
       const m = M.menetelma(nx.menetelma), tehty = Model.kohtaTehty(nx), maara = nx.maara || 1;
       const st = window.Paikannus && Paikannus.ehdotukset ? Paikannus.ehdotukset(1)[0] : null;
-      seur = '<a class="next-card" href="' + kohtaHref(nx) + '"><div class="nc-k">Seuraavaksi suunnitelmasta</div><div class="nc-t">' + esc(m.nimi) + "</div>" +
-        '<div class="nc-s">' + esc([tehty + " / " + maara + " tehty", nx.kuvaus, st ? "Olet: " + Model.tilaNimi(st.tila) : ""].filter(Boolean).join(" · ")) + "</div></a>";
+      // K3.7: yksi rivi Uuden kirjauksen alla; Kirjaa avaa kameran suoraan tähän kohtaan
+      seur = '<a class="u-seur" href="' + kohtaHref(nx) + '"><span class="grow"><span class="u-seur-k">Seuraavaksi suunnitelmasta</span>' +
+        '<span class="u-seur-t">' + esc(m.nimi + " · " + tehty + "/" + maara) + "</span>" + (st ? '<span class="u-seur-s">Olet: ' + esc(Model.tilaNimi(st.tila)) + "</span>" : "") + "</span>" +
+        '<span class="u-seur-a">' + (m.kuntoarvio || m.akk || m.seuranta ? "Avaa" : "Kirjaa") + icon("back", "flip") + "</span></a>";
     }
 
     // Suunnitelma: kohdat ja niiden kirjaukset (avattavat)
@@ -428,12 +464,12 @@
       const valmis = Model.kohtaValmis(p), m = M.menetelma(p.menetelma);
       const hs = kohdanKirjaukset(p);
       const puute = hs.filter((h) => Check.havaintoPuutteet(h).length).length;
-      const tila = p.pois ? "pois" : puute ? "puute" : valmis ? "valmis" : nx && p.id === nx.id ? "nyt" : "kesken";
+      const tila = p.pois ? "pois" : puute ? "puute" : valmis ? "valmis" : "kesken";   // K3.7: punainen vain puutteelle
       const merkki = tila === "valmis" ? '<span class="pl-m ok">' + icon("check") + "</span>" : tila === "puute" ? '<span class="pl-m puute">!</span>' : tila === "pois" ? '<span class="pl-m pois">–</span>' : '<span class="pl-m ' + tila + '"></span>';
       const maaraTxt = m.kuntoarvio && window.Kuntoarvio && Kuntoarvio.aktiivinen() ? (() => { const e = Kuntoarvio.edistyminen(); return e.n + "/" + e.all; })()
         : m.akk && window.AKK && !p.pois ? (() => { const e = AKK.edistyminen(); return e.n + "/" + e.all; })() : p.pois ? "pois" : Model.kohtaTehty(p) + "/" + (p.maara || 1);
       const nayt = p.naytteet && !p.pois ? "näytteet " + Model.kohtaNaytteet(p) + "/" + p.naytteet : "";
-      const ala = p.pois ? "Ei tehdä: " + p.pois.syy : puute ? "Raporttia varten vielä " + puute : [nx && p.id === nx.id ? "Seuraavaksi" : p.kuvaus || "", nayt].filter(Boolean).join(" · ");
+      const ala = p.pois ? "Ei tehdä: " + p.pois.syy : puute ? "Raporttia varten vielä " + puute : [p.kuvaus || "", nayt].filter(Boolean).join(" · ");
       const onAuki = auki === p.id;
       plan += '<div class="pl-kohta' + (onAuki ? " auki" : "") + '"><button class="row pl-row ' + tila + '" data-act="uKohta" data-id="' + p.id + '">' + merkki +
         '<div class="grow"><div class="t">' + esc(m.nimi) + "</div>" + (ala ? '<div class="s">' + esc(ala) + "</div>" : "") + "</div>" +
@@ -473,12 +509,10 @@
     if (ker) await Model.ensureUrls([ker.planId]);
     const kerrosN = (e) => S.havainnot.filter((h) => h.sijainti && h.sijainti.kerrosId === e.id).length;
     const arvio = (window.Kuntoarvio && Kuntoarvio.aktiivinen()) || (window.AKK && AKK.aktiivinen());
-    const pohja = '<section class="card u-pk"><div class="card-b"><h2 class="u-pk-ots">Pohjakuva</h2>' +
+    const pohja = '<section class="card u-pk"><div class="card-b"><h2 class="u-pk-ots">Pohjakuva' + (ker && pohjat.length === 1 && ker.nimi ? ' <span class="u-pk-ker">· ' + esc(ker.nimi) + "</span>" : "") + "</h2>" +
       (pohjat.length > 1 ? '<div class="u-tabs" role="tablist">' + pohjat.map((e) => { const n = kerrosN(e); return '<button class="u-tab" role="tab" data-act="uKerros" data-id="' + e.id + '" aria-selected="' + (e.id === S.uKerros) + '">' + esc(e.nimi) + (n ? " · " + n : "") + "</button>"; }).join("") + "</div>" : "") +
       (ker ? '<div class="plan-wrap u-plan" data-uplan><img src="' + Model.url(ker.planId) + '" alt="Pohjakuva ' + esc(ker.nimi) + '" draggable="false"' + (kuvaSuhde[ker.planId] ? ' style="aspect-ratio:' + kuvaSuhde[ker.planId] + '"' : "") + '>' + (window.Plan ? Plan.pinsHtml(ker.id) : "") + "</div>" +
-          '<p class="u-sub u-pk-vihje">' + (arvio ? "Napauta huonetta, jos havainto koskee tiettyä huonetta. Zoomaa kahdella sormella." : "Napauta huonetta, niin uusi kirjaus tulee siihen. Zoomaa kahdella sormella.") + "</p>" +
-          '<div class="u-napit"><a class="btn btn-sm" href="#/k/' + k.id + "/pohja?kerros=" + ker.id + '">' + icon("plan") + "Avaa ja merkitse</a>" +
-          '<button class="btn btn-sm" data-act="uPdf">' + icon("download") + "Vie PDF</button></div>"
+          '<p class="u-sub u-pk-vihje">' + (arvio ? "Napauta huonetta, jos havainto koskee tiettyä huonetta. Zoomaa kahdella sormella." : "Napauta huonetta, niin kirjaus tulee siihen. Zoomaa kahdella sormella.") + "</p>"
         : '<div class="u-eipohjaa"><p class="u-sub">Ei pohjakuvaa. Pohjakuvaan voi merkitä, missä kirjaukset on tehty.</p><a class="btn btn-sm" href="#/k/' + k.id + '/pohja">' + icon("plan") + "Lisää pohjakuva</a></div>") +
       "</div></section>";
 
@@ -488,28 +522,34 @@
       const e = Kalusto.laske();
       if (e.all) kal = '<a class="row u-kal" href="#/k/' + k.id + '/kalusto">' + icon("check") + '<div class="grow"><div class="t">Mukaan kentälle</div><div class="s">Pakattu ' + e.n + " / " + e.all + (e.n >= e.all ? " ✓" : "") + "</div></div>" + icon("back", "flip") + "</a>";
     }
-
-    const hu = k.huomiot || [];
+    // K3.7: lähtötietojen huomiot ja aiemmat tutkimukset yhtenä avattavana rivinä
+    const ltRivi = lahtoHuomiotHtml(k);
+    const ennen = !S.havainnot.length && (kal || ltRivi) ? '<section class="card u-ennen"><h2 class="u-ennen-ots">Ennen lähtöä</h2>' + kal + ltRivi + "</section>" : "";
+    const rap = window.Raportit ? Raportit.hae(k.raportti) : null;
     const ohje = window.Kuntoarvio && Kuntoarvio.aktiivinen() ? "Uusi havainto" : window.AKK && AKK.aktiivinen() ? "Uusi havainto" : "Uusi kirjaus";
+    /* K3.7: selkeytetty kohdesivu (Teemu 1.12.2026): Uusi kirjaus ja seuraava kohta ylimpänä, ennen lähtöä
+       tarvittava yhdessä kortissa, pohjakuva rajattuna piirustukseen, harvoin tarvittavat Lisää toimintoja -kohdassa. */
+    const seurLaitteet = window.Seuranta ? Seuranta.list().filter((x) => x.sijainti && (x.sijainti.tilaId || x.sijainti.piste)) : [];
     app().innerHTML = topbar({
-      title: k.nimi || "Nimetön kohde", sub: [tutkija, k.pvm ? pvm(k.pvm) : ""].filter(Boolean).join(" · "), back: "#/",
-      right: window.CloudUI ? CloudUI.pilleri(k) : ""
+      title: k.nimi || "Nimetön kohde", sub: [rap ? rap.nimi : "", tutkija, k.pvm ? pvm(k.pvm) : ""].filter(Boolean).join(" · "), back: "#/", wrap: true,
+      right: window.CloudUI && window.Cloud && Cloud.enabled ? CloudUI.pilleri(k) : ""
     }) +
       '<main class="view kohde-uusi">' + KaLahto.tilaHtml() +
-      Raportit.riviHtml(k) +
+      (rap ? "" : Raportit.riviHtml(k)) +
       '<a class="u-paa" href="#/k/' + k.id + '/kuvaus"><span class="u-paa-ik">' + icon("cam") + '</span><span class="grow"><span class="u-paa-t">' + ohje + '</span><span class="u-paa-s">Ota kuva ja kerro, mitä näet</span></span></a>' +
+      seur + ennen +
       pohja + (window.Osiot ? Osiot.html(k) : "") +
-      (window.Seuranta && ((k.seuranta || []).length || k.suunnitelma.some((p) => M.menetelma(p.menetelma).seuranta)) ? Seuranta.kohdeCard() : "") +
-      kal + seur +
-      (hu.length ? (hu.length <= 2 ? '<div class="alert info">' + icon("alert") + "<div><b>Huomioitavaa:</b> " + hu.map((h) => esc(h.teksti)).join("<br>") + "</div></div>"
-        : '<details class="alert info hu-taitto">' + '<summary>' + icon("alert") + "<div><b>Huomioitavaa (" + hu.length + "):</b> " + esc(hu[0].teksti) + ' <span class="hu-lisaa">Näytä kaikki</span></div></summary>' +
-          '<div class="hu-muut">' + hu.slice(1).map((h) => esc(h.teksti)).join("<br>") + "</div></details>") : "") +
-      Katselmus.korttiHtml() + Katselmus.aiemmatKorttiHtml() +
+      (window.Seuranta && seurLaitteet.length ? Seuranta.kohdeRivi() : "") +
+      Katselmus.korttiHtml() +
       suunnitelma + muistio +
       '<a class="u-viim" href="#/k/' + k.id + '/lahto"><div class="grow"><div class="t">Viimeistele ja tee raportti</div>' +
         '<div class="s">' + esc(puuteN ? "Raporttia varten vielä: " + puuteN + (puuteN === 1 ? " kirjaus" : " kirjausta") : S.havainnot.length ? "Raportointipaketti ja tarkistukset" : "Kun kirjaukset on tehty") + "</div></div>" + icon("back", "flip") + "</a>" +
       '<details class="card vocab"><summary class="card-h"><h2>Lisää toimintoja</h2><span class="meta">Kohteen tiedot, lähtötiedot, seuranta, kalusto …</span></summary><div class="card-b" style="padding-top:0">' +
         '<a class="row" href="#/k/' + k.id + '/tiedot" style="text-decoration:none;color:inherit">' + icon("edit") + '<div class="grow"><div class="t">Kohteen tiedot</div><div class="s">' + esc([k.osoite, k.projektinro].filter(Boolean).join(" · ") || "Nimi, osoite, projektinumero, vienti") + "</div></div>" + icon("back", "flip") + "</a>" +
+        (rap ? '<button class="row" data-act="raporttiVaihda" style="width:100%;text-align:left;background:none;border:0">' + icon("list") + '<div class="grow"><div class="t">Raporttityyppi</div><div class="s">' + esc(rap.nimi) + " · vaihda</div></div>" + icon("back", "flip") + "</button>" : "") +
+        (S.havainnot.length ? ltRivi : "") +
+        (ker ? '<a class="row" href="#/k/' + k.id + "/pohja?kerros=" + ker.id + '" style="text-decoration:none;color:inherit">' + icon("plan") + '<div class="grow"><div class="t">Pohjakuvan merkinnät</div><div class="s">Avaa ja merkitse, tilat ja sijainnit</div></div>' + icon("back", "flip") + "</a>" +
+          '<button class="row" data-act="uPdf" style="width:100%;text-align:left;background:none;border:0">' + icon("download") + '<div class="grow"><div class="t">Vie pohjakuva PDF:nä</div><div class="s">Kirjaukset ja merkinnät</div></div></button>' : "") +
         lisaaRivit(k) + "</div></details>" +
       "</main>" + bottomnav("kohde");
     const mainEl = app().querySelector("main");
@@ -527,7 +567,8 @@
       else location.hash = "#/k/" + k.id + "/pohja?kerros=" + ker.id;
     });
     // Kahden sormen zoomaus ja loitonnus, +/−, koko kuva ja koko näyttö (K3.5)
-    const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true }) : null;
+    const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true, vainKokoNaytto: true }) : null;
+    if (up && ker) rajaaPohja(up, ker, uz);   // K3.7: piirustusalue isommaksi (nimiö ja tyhjä reuna pois)
     // Kuvasuhde muistiin, jotta seuraava piirto varaa pohjakuvalle tilan heti (vierityskohta ei hyppää)
     const uimg = up && up.querySelector("img");
     if (uimg && ker) { const talteen = () => { if (uimg.naturalWidth) kuvaSuhde[ker.planId] = uimg.naturalWidth + "/" + uimg.naturalHeight; }; if (uimg.complete) talteen(); else uimg.addEventListener("load", talteen, { once: true }); }

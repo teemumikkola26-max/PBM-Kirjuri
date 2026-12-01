@@ -32,7 +32,7 @@
 
     const ctr = document.createElement("div");
     ctr.className = "zctl";
-    ctr.innerHTML =
+    ctr.innerHTML = opts.vainKokoNaytto ? '<button type="button" data-z="full" aria-label="Koko näyttö">' + icon("expand") + "</button>" :   // K3.7: kohdesivulla zoomaus sormilla
       '<button type="button" data-z="in" aria-label="Lähennä">+</button>' +
       '<button type="button" data-z="out" aria-label="Loitonna">−</button>' +
       '<button type="button" data-z="fit" aria-label="Koko kuva">' + icon("image") + "</button>" +
