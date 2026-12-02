@@ -17,7 +17,7 @@
     let h = havaintoId ? Model.havainto(havaintoId) : null;
     let saved = !!h;
     let prevId = null;   // edellinen havainto: pikapainike "← H05" lisäkuvia varten
-    let mode = q.yk ? "yk" : "hav";   // hav = havainto, yk = yleiskuva (ei sanelua eikä havaintoa)
+    let mode = q.yk ? "yk" : q.laite ? "laite" : "hav";   // hav = havainto, yk = yleiskuva, laite = olosuhdeseurannan mittalaite (K3.9)
 
     function applyMemory(hv) { M.taytaMuisti(hv, Model); M.laske(hv); }
     /* Kuntoarvio tai asuntokaupan kuntotarkastus: kamera ottaa kuvia ilman menetelmän tai osion
@@ -87,9 +87,11 @@
       '<div class="dict-live hidden" data-live aria-live="polite"><div class="dl-h"><span class="rec"></span><span data-lst>Sanelu</span></div><div class="dl-t" data-prev></div></div>' +
       "</div>" +
       '<div class="cam-panel">' +
-      '<div class="cam-mode" role="tablist"><button role="tab" data-mode="hav">' + icon("cam") + 'Havainto</button><button role="tab" data-mode="yk">' + icon("image") + "Yleiskuva</button></div>" +
+      '<div class="cam-mode" role="tablist"><button role="tab" data-mode="hav">' + icon("cam") + 'Havainto</button><button role="tab" data-mode="yk">' + icon("image") + 'Yleiskuva</button><button role="tab" data-mode="laite">' + icon("pin") + "Mittalaite</button></div>" +
       '<p class="yk-info hidden" data-ykinfo>Yleiskuva tallentuu heti kohteen yleiskuviin valitun tilan kanssa. Ei sanelua eikä havaintoa.</p>' +
+      '<p class="yk-info hidden" data-laiteinfo>Olosuhdeseuranta: kuvaa laite sijoituspaikallaan ja sanele tunnus, esim. ”loggeri 3, korkeus 1,1 m” tai ”paine-erologgeri 5, eteiseen nähden”. Valmis lisää mittalaitteen.</p>' +
       '<textarea data-text rows="2" aria-label="Havainto" placeholder="Kirjoita havainto tai pidä mikrofonia pohjassa"></textarea>' +
+      '<div class="cp-ehd hidden" data-ehd></div>' +
       '<button class="cp-need hidden" data-c="need" data-need></button>' +
       '<p class="cp-muista hidden" data-muista></p>' +
       '<div class="cp-opas hidden" data-opas></div>' +
@@ -152,6 +154,12 @@
       const p = m && (h.suunnitelmaId ? Model.kohta(h.suunnitelmaId) : S.kohde.suunnitelma.find((x) => x.menetelma === h.menetelma && !x.pois));
       const nayteAvauksessa = p && p.menetelma === "avaus" && h.menetelma === "nayte";
       paintMuista();
+      if (mode === "laite") {
+        const nr = (String(h.sanelu || "").match(/(?:mir|loggeri|laite|mittari)\s*(?:nro\.?\s*)?(\d{1,2})/i) || [])[1];
+        $("[data-mname]").textContent = "Olosuhdeseuranta · " + (nr ? "MIR" + nr : "uusi mittalaite");
+        $(".meta-chip").classList.remove("missing"); $(".meta-chip").classList.add("autoset");
+        return;
+      }
       if (arvioTila() && (!m || m.id === "aisti")) {
         const os = osioNimi();
         $("[data-mname]").textContent = os ? os + (h.auto && h.auto.akkOsa === "sanelu" || h.auto && h.auto.kaOsa === "sanelu" ? " · sanelusta" : "") : (window.AKK && AKK.aktiivinen() ? "Osio sanelusta" : "Rakennusosa sanelusta");
@@ -172,7 +180,7 @@
     /* Muista-rivi: menetelmäohjeen muistutus (esim. RH: tasaantumisaika, syvyys) */
     function paintMuista() {
       const el = $("[data-muista]"); if (!el) return;
-      const v = h.menetelma && mode === "hav" ? M.vihje(h) : "";
+      const v = h.menetelma && mode === "hav" && !M.kentat(h).some((f) => f.req) ? M.vihje(h) : "";   // K3.8: tarkistuslista korvaa
       el.classList.toggle("hidden", !v);
       el.innerHTML = v ? "<b>Muista:</b> " + esc(v) : "";
     }
@@ -187,6 +195,7 @@
     async function runAuto() {
       const before = h.menetelma;
       const changes = await Auto.apply(h);
+      if (root.isConnected) paintEhd();   // K3.8: kysymys päivittyy, vaikka mikään ei muuttunut
       if (!changes.length) return;
       if (h.menetelma !== before) applyMemory(h);
       paintLoc(); paintMethods(); paintTulos(); paintStatus();
@@ -209,6 +218,17 @@
         : !(h.sanelu || "").trim() ? '<b>2. Sanele</b> ja kerro, mitä teet ja näet, esim. ”Rakenneavaus ulkoseinän alaosaan, eriste kostea”.'
         : '<b>3. Paina Valmis.</b> Kirjaus tallentuu.';
     }
+    /* K3.8: epävarma tunnistus kysytään yhdellä napautuksella ("RH-mittaus?") */
+    function paintEhd() {
+      const el = $("[data-ehd]"); if (!el) return;
+      const eh = mode === "hav" && window.Auto && Auto.ehdotus ? Auto.ehdotus(h) : [];
+      const laite = mode === "hav" && laiteVihje.has(h.id) && (!h.menetelma || Auto.oletusMenetelma(h));
+      const n = eh.length + (laite ? 1 : 0);
+      el.classList.toggle("hidden", !n);
+      el.innerHTML = n ? '<span class="ehd-k">Onko tämä</span>' + (laite ? '<button class="ehd-b eka" data-c="laite">Mittalaite?</button>' : "") +
+        eh.map((x, i) => '<button class="ehd-b' + (i || laite ? "" : " eka") + '" data-c="ehd" data-em="' + esc(x.id) + '">' + esc(M.menetelma(x.id).nimi) + "?</button>").join("") +
+        '<button class="ehd-muu" data-c="more">Muu</button>' : "";
+    }
     function paintStatus() {
       paintOpas();
       if (mode === "yk") { paintReq(); return; }
@@ -230,13 +250,19 @@
       // Menetelmän vähimmäistiedot: mitä puuttuu ja mitä sanoa
       const m = M.menetelma(h.menetelma);
       const needF = M.kentat(h).filter((f) => f.req && (f.t === "table" ? !M.rivit(h, f).length : h.kentat[f.k] == null || String(h.kentat[f.k]).trim() === ""));
+      /* K3.8: heti kun menetelmä on tiedossa, tarkistuslista siitä mitä kirjata. Kohta rastittuu, kun se on sanottu. */
       const nb = $("[data-need]");
-      nb.classList.toggle("hidden", !(hasContent() && needF.length));
-      if (hasContent() && needF.length) { const n = $("[data-cl] .cl-n"); if (n) n.remove(); }   // puute näkyy jo selkeämmin
-      if (hasContent() && needF.length) {
-        nb.innerHTML = icon("alert") + '<span><b>' + esc(m.nimi) + " · puuttuu: " + esc(needF.map((f) => f.l.toLowerCase()).join(", ")) + "</b>" +
-          '<small>Sano esim. ”' + esc(window.FieldFill ? FieldFill.hint(needF[0]) : "") + "”</small></span>";
+      const reqF = h.menetelma && mode === "hav" ? M.kentat(h).filter((f) => f.req) : [];
+      nb.classList.toggle("hidden", !reqF.length);
+      if (reqF.length) {
+        if (needF.length && hasContent()) { const n = $("[data-cl] .cl-n"); if (n) n.remove(); }   // puute näkyy jo listassa
+        const ok = (f) => !needF.includes(f);
+        nb.classList.toggle("valmis", !needF.length);
+        nb.innerHTML = '<span><b>' + esc(m.nimi) + (needF.length ? " · kirjaa" : " · kaikki kirjattu ✓") + "</b>" +
+          '<span class="cl-lista">' + reqF.map((f) => '<span class="cl-k' + (ok(f) ? " ok" : "") + '">' + (ok(f) ? "✓" : "○") + " " + esc(f.l) + "</span>").join("") + "</span>" +
+          (needF.length ? '<small>Sano esim. ”' + esc(window.FieldFill ? FieldFill.hint(needF[0]) : "") + "”</small>" : "") + "</span>";
       }
+      paintEhd();
       paintReq();
     }
     async function paintThumbs() {
@@ -253,6 +279,8 @@
       root.classList.toggle("mode-yk", yk);
       root.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
       $("[data-ykinfo]").classList.toggle("hidden", !yk);
+      $("[data-laiteinfo]").classList.toggle("hidden", mode !== "laite");
+      root.classList.toggle("mode-laite", mode === "laite");
       if (yk) paintYk(); else paintThumbs0();
     }
     async function paintYk() {
@@ -263,14 +291,14 @@
       $("[data-count]").textContent = "Yleiskuvat · " + l.length;
       $("[data-c=prev]").classList.add("hidden");
     }
-    function paintThumbs0() { if (mode === "hav") paintThumbs(); }
+    function paintThumbs0() { if (mode !== "yk") paintThumbs(); }
     async function setMode(m) {
       if (m === mode) return;
       if (m === "yk") { await flush(); if (saved) { prevId = h.id; h = newObservation({ menetelma: h.menetelma, kaOsa: h.kaOsa, akkOsa: h.akkOsa, kaCarry: true, tilaId: h.sijainti.tilaId, kerrosId: h.sijainti.kerrosId }); saved = false; syncUrl(); } }
       mode = m;
       ehdotaTila();
-      try { history.replaceState(null, "", "#/k/" + k.id + "/kuvaus" + (saved ? "/" + h.id : "") + (mode === "yk" ? "?yk=1" : "")); } catch (e) { /* ei historiaa */ }
-      paintAll();
+      try { history.replaceState(null, "", "#/k/" + k.id + "/kuvaus" + (saved ? "/" + h.id : "") + (mode === "yk" ? "?yk=1" : mode === "laite" ? "?laite=1" : "")); } catch (e) { /* ei historiaa */ }
+      paintAll(); paintStatus();
     }
 
     /* ---------- Tallennus ---------- */
@@ -286,7 +314,7 @@
     // (Ei, kun ikkuna on auki: sen historiamerkintää ei korvata.)
     function syncUrl() {
       if (window.Sync && alive) Sync.kesken = h.id;
-      const want = "#/k/" + k.id + "/kuvaus" + (saved ? "/" + h.id : "");
+      const want = "#/k/" + k.id + "/kuvaus" + (saved ? "/" + h.id : "") + (mode === "laite" ? "?laite=1" : "");
       if (!alive || location.hash === want || (history.state && history.state.ksSheet)) return;
       try { history.replaceState(null, "", want); } catch (e) { /* ei historiaa */ }
     }
@@ -354,7 +382,36 @@
       await saveNow();
       paintThumbs();
       roomFromPhoto(h, blob);
+      nayttoVihje(kohdeH, blob);
+      kuvaVihje(kohdeH, blob);
       toast("Kuva " + h.kuvat.length + " tallennettu", 2500, { label: "Kumoa", fn: () => kumoaKuva(id, kohdeH) });
+    }
+    /* K3.8: jos menetelmää ei vielä tiedetä, kuvasta etsitään mittarin näyttö taustalla. Löydetyt lukemat ovat
+       menetelmävihje (RH- ja lämpötilanäyttö: RH-mittaus tai sisäilma), joka näkyy kysymyksenä. Ei verkkoa. */
+    let nayttoKesken = false;
+    async function nayttoVihje(x, blob) {
+      if (nayttoKesken || x.menetelma || mode !== "hav" || !window.Meter || !Meter.naytonArvot || !Auto.asetaNaytto) return;
+      nayttoKesken = true;
+      try {
+        const v = await Meter.naytonArvot(blob);
+        if (v && !x.menetelma) { Auto.asetaNaytto(x, v); await Auto.apply(x); if (x === h && alive) { paintMethods(); paintStatus(); } }
+      } catch (e) { /* vihje ei ole pakollinen */ } finally { nayttoKesken = false; }
+    }
+    /* K3.9: kuvista opittu. Uutta kuvaa verrataan tässä puhelimessa aiemmin vahvistettujen kirjausten kuviin.
+       Samankaltainen ehdotetaan kysymyksenä (menetelmä tai Mittalaite-tila); kuva ei yksin aseta mitään. */
+    const laiteVihje = new Set();
+    let kuvaKesken = false;
+    async function kuvaVihje(x, blob) {
+      if (kuvaKesken || mode !== "hav" || !window.Kuvatunnistus || !Kuvatunnistus.valmiina()) return;
+      if (x.menetelma && !Auto.oletusMenetelma(x)) return;
+      kuvaKesken = true;
+      try {
+        const [e] = await Kuvatunnistus.ehdota(blob);
+        if (!e || (x.menetelma && !Auto.oletusMenetelma(x))) return;
+        if (e.id === "seuranta") laiteVihje.add(x.id);
+        else { Auto.asetaKuva(x, e); await Auto.apply(x); }
+        if (x === h && alive) { paintMethods(); paintStatus(); }
+      } catch (e) { /* vihje ei ole pakollinen */ } finally { kuvaKesken = false; }
     }
     /* Viimeisin (tai annettu) kuva pois: Kumoa-painike tai sanelu "kumoa" */
     async function kumoaKuva(id, x) {
@@ -437,6 +494,7 @@
         if (window.Taidot) Taidot.havaitse(h);
         try { localStorage.setItem("ks.kirjauksia", String((+localStorage.getItem("ks.kirjauksia") || 0) + 1)); } catch (e) { /* ohita */ }
         await Learn.learn(h);          // havainto valmis: malli oppii sanelun ja menetelmän yhteyden
+        if (window.Kuvatunnistus && mode === "hav") Kuvatunnistus.opiKirjauksesta(h);   // K3.9: ja kuvan ulkonäön (taustalla)
         await Model.saveHavainto(h);
       }
     }
@@ -452,14 +510,17 @@
     async function valmis(ohita) {
       await flush();
       if (window.Meter && h.menetelma === "rh") Meter.kuvista(h);   // K3.6: mittarin näyttö havaintokuvista taustalla
-      if (saved && !arvioTila() && window.Seuranta && Seuranta.onSeuranta(h.sanelu)) {
+      if (saved && !arvioTila() && window.Seuranta && (mode === "laite" || Seuranta.onSeuranta(h.sanelu))) {   // K3.9: Mittalaite-tila kamerasta
         // Olosuhdeseuranta tavallisena kirjauksena (K3.3): kirjaus muuttuu mittalaitteeksi
+        if (window.Kuvatunnistus) Kuvatunnistus.opiKirjauksesta(h, "seuranta");   // K3.9: miltä mittalaite näyttää
         const x = await Seuranta.kirjauksesta(h);
-        App.S.jalkiToast = { msg: "Mittalaite " + (Seuranta.tunnus(x) || "(tunnus puuttuu)") + " lisätty olosuhdeseurantaan", act: { label: "Avaa", href: "#/k/" + k.id + "/seuranta/" + x.id } };
+        App.S.jalkiToast = { msg: "Mittalaite " + (Seuranta.tunnus(x) || "(tunnus puuttuu)") + " lisätty olosuhdeseurantaan", act: mode === "laite" ? { label: "+ Seuraava laite", href: "#/k/" + k.id + "/kuvaus?laite=1" + (x.sijainti && x.sijainti.kerrosId ? "&kerros=" + x.sijainti.kerrosId : "") } : { label: "Avaa", href: "#/k/" + k.id + "/seuranta/" + x.id } };
         location.hash = "#/k/" + k.id; return;
       }
       // K3.6: puuttuva menetelmä tai tila kysytään ennen poistumista; Tallenna ilman ohittaa
-      if (saved && !ohita && !arvioTila() && (!h.menetelma || (!h.sijainti.tilaId && k.tilat.length))) {
+      // K3.8: myös oletusmenetelmä (aistinvarainen), jos sanelu viittaa johonkin muuhun
+      const tarkistaM = Auto.oletusMenetelma(h) && Auto.ehdotus(h).length > 0;
+      if (saved && !ohita && !arvioTila() && mode === "hav" && (!h.menetelma || tarkistaM || (!h.sijainti.tilaId && k.tilat.length))) {
         pikavalinta(false, false, () => valmis(true)); return;
       }
       if (saved) {
@@ -562,6 +623,8 @@
           current: h.id, onSelect: (id) => { if (id !== h.id) switchTo(id); } });
       }
       else if (c === "card" || c === "need") finish(true);
+      else if (c === "laite") { laiteVihje.delete(h.id); setMode("laite"); }
+      else if (c === "ehd") { selectMethod(b.dataset.em, true); paintMethods(); paintStatus(); if (saved) persist(); }
       else if (c === "close") finish(false);
       else if (c === "valmis") valmis();
       else if (c === "ohje") naytaOhje(true);
@@ -592,7 +655,8 @@
     function pikavalinta(alku, pakota, ennen) {
       const pvT = Asetukset.get("pv.tila");
       // ennen = Valmis-painikkeen jatko (K3.6): kysytään vain puuttuvat, sulkeminen jatkaa tallennukseen
-      let kysyM = ennen ? !h.menetelma : (!Auto.paalla("menetelma") || !!pakota);
+      const tarkistaM = !!ennen && Auto.oletusMenetelma(h) && Auto.ehdotus(h).length > 0;
+      let kysyM = ennen ? !h.menetelma || tarkistaM : (!Auto.paalla("menetelma") || !!pakota);
       const kysyT = ennen ? !h.sijainti.tilaId && k.tilat.length > 0 : !pakota && !Auto.paalla("tila") && pvT !== "ei" && (pvT === "aina" || !h.sijainti.tilaId || (h.auto && h.auto.tila === "seuranta"));
       if (!kysyM && !kysyT) return;
       const vanha = root.querySelector(".qp"); if (vanha) vanha.remove();
@@ -606,7 +670,7 @@
 
         (ennen ? '<div class="qp-ennen-ots">Ennen tallennusta</div>' : "") +
         (kysyT ? '<div data-sec="t"><div class="qp-h">' + (ennen ? "Tila puuttuu" : "Tila") + '</div><div class="qp-trow" data-qtl></div></div>' : "") +
-        (kysyM ? '<div data-sec="m"><div class="qp-h">' + (ennen ? "Menetelmä puuttuu" : pakota && h.menetelma ? "Vaihda menetelmä" : "Mitä kirjaat?") + '</div><p class="qp-vihje">' + (ennen ? "Sanelusta ei tunnistettu menetelmää. Valitse se tai tallenna ilman." : "Valinta ei ole pakollinen: menetelmän voi myös sanoa sanelun alussa.") + '</p><div class="qp-find" data-qmf hidden><input type="search" data-qms placeholder="Menetelmän nimi, esim. RH tai näyte" autocomplete="off" enterkeyhint="done"></div>' +
+        (kysyM ? '<div data-sec="m"><div class="qp-h">' + (ennen ? (tarkistaM ? "Tarkista menetelmä" : "Menetelmä puuttuu") : pakota && h.menetelma ? "Vaihda menetelmä" : "Mitä kirjaat?") + '</div><p class="qp-vihje">' + (ennen ? (tarkistaM ? "Nyt valittuna " + M.menetelma(h.menetelma).nimi.toLowerCase() + ". Sanelu viittaa myös alla olevaan." : "Sanelusta ei tunnistettu menetelmää. Valitse se tai tallenna ilman.") : "Valinta ei ole pakollinen: menetelmän voi myös sanoa sanelun alussa.") + '</p><div class="qp-find" data-qmf hidden><input type="search" data-qms placeholder="Menetelmän nimi, esim. RH tai näyte" autocomplete="off" enterkeyhint="done"></div>' +
           '<div data-qml></div></div>' : '<button class="btn btn-primary" data-qok style="width:100%;margin-top:12px">Valmis</button>') +
         '<button class="qp-skip" data-qskip>' + (ennen ? "Tallenna ilman" : "Sulje") + "</button></div>";
       const tIn = g.querySelector("[data-qts]"), mIn = g.querySelector("[data-qms]");
@@ -633,6 +697,9 @@
         } else {
           // Suunnitelman kohdat ja edellinen menetelmä; aistinvarainen aina mukana. Muut haun takana.
           let sugg = Asetukset.get("pv.suunnitelma") ? MethodPicker.ehdotukset(h.menetelma, h.id).slice(0, 5) : [];
+          // K3.8: tunnistuksen epävarmat ehdotukset ensin ("todennäköinen")
+          const tun = window.Auto && Auto.ehdotus ? Auto.ehdotus(h) : [];
+          tun.slice().reverse().forEach((x) => { sugg = sugg.filter((y) => y.id !== x.id); sugg.unshift({ id: x.id, nimi: M.menetelma(x.id).nimi, tag: "todennäköinen" }); });
           // Yleisimmät menetelmät aina näkyvissä (uusi käyttäjä löytää esim. rakenneavauksen ilman hakua)
           ["aisti", "avaus", "rh", "pintakosteus", "nayte", "merkkiaine"].forEach((id) => {
             if (sugg.length < 8 && !sugg.some((x) => x.id === id) && all.some((m) => m.id === id)) sugg.push({ id, nimi: M.menetelma(id).nimi });

@@ -619,6 +619,19 @@
     if (m[2] && /^(cm|sentti|senti)/.test(m[2])) v *= 10;
     return String(Math.round(v * 10) / 10).replace(".", ",");
   }
+  /* K3.8: kuvan mittarinäytön lukemat menetelmävihjeeksi (null, jos näyttöä ei löydy) */
+  async function naytonArvot(blob) {
+    const C = core(); if (!C || !blob) return null;
+    window.LukulaiteOcr.preload();
+    const bmp = await createImageBitmap(blob, { imageOrientation: "from-image" });
+    const full = document.createElement("canvas"); full.width = bmp.width; full.height = bmp.height;
+    full.getContext("2d").drawImage(bmp, 0, 0);
+    const d = findDisplay(full);
+    if (!d || d.w * d.h >= 0.9) return null;
+    const r = await recognizeBest(cropNorm(full, d));
+    if (!r || !r.values || (r.values.RH == null && r.values.T == null)) return null;
+    return { RH: r.values.RH, T: r.values.T };
+  }
   const kuvistaKesken = new Set();
   async function kuvista(h) {
     const C = core();
@@ -668,5 +681,5 @@
     return n;
   }
 
-  window.Meter = { open, review, rowState, rowIssues, removeRow, setDate, today, kuvista, _syvyysSanelusta: syvyysSanelusta, _lcdCrop: lcdCrop, _recognizeBest: recognizeBest, _findDisplay: findDisplay, _cropNorm: cropNorm };
+  window.Meter = { open, review, rowState, rowIssues, removeRow, setDate, today, kuvista, naytonArvot, _syvyysSanelusta: syvyysSanelusta, _lcdCrop: lcdCrop, _recognizeBest: recognizeBest, _findDisplay: findDisplay, _cropNorm: cropNorm };
 })();

@@ -12,8 +12,9 @@
   /* t: "bool" tai "valinta" (o = [[arvo, teksti], …]). Ryhmä = otsikko asetussivulla. */
   const SCHEMA = [
     { ryhma: "Täytetään sanelusta", ohje: "Valitse, mitkä tiedot sovellus päättelee sanelusta. Muut valitset itse. Sanelu tallentuu aina tekstinä, ja itse tehdyistä valinnoista kertyy aineistoa tunnistuksen parantamiseen." },
-    { k: "af.menetelma", t: "bool", d: false, nimi: "Menetelmä", ohje: "Pois: menetelmä valitaan pikavalinnasta." },
+    { k: "af.menetelma", t: "bool", d: true, nimi: "Menetelmä", ohje: "Menetelmä tunnistetaan sanelusta, kuvasta ja suunnitelmasta. Epävarma kysytään (”RH-mittaus?”). Pois: menetelmä valitaan pikavalinnasta." },
     { k: "af.ennuste", t: "bool", d: true, nimi: "Menetelmä opitusta mallista", ohje: "Kun avainsanat eivät tunnista menetelmää, käytetään aiemmista kirjauksista opittua mallia. Vain, jos Menetelmä on päällä." },
+    { k: "kuva.oppi", t: "bool", d: true, nimi: "Kuvista oppiminen", ohje: "Sovellus oppii valmiista kirjauksista, miltä menetelmän kuva näyttää, ja kysyy uuden kuvan kohdalla ”Onko tämä …?”. Tunnusluvut jäävät tähän puhelimeen eivätkä kulje viennissä tai pilvessä." },
     { k: "af.tila", t: "bool", d: true, nimi: "Tila", ohje: "Pois: tila valitaan itse." },
     { k: "af.rakenneosa", t: "bool", d: true, nimi: "Rakenneosa (lattia, seinä, katto …)" },
     { k: "af.tulos", t: "bool", d: true, nimi: "Tulos (poikkeama / ei huom.)" },
@@ -58,6 +59,9 @@
         localStorage.removeItem("ks.autofill"); kirjoita(o);
       }
     } catch (e) { /* ohita */ }
+    // K3.8: menetelmän tunnistus sanelusta päälle kerran myös vanhoissa asennuksissa (oletus oli pois).
+    // Epävarma tunnistus kysytään, joten väärä menetelmä ei tallennu huomaamatta. Asetuksen voi edelleen kytkeä pois.
+    if (!o["_k38"]) { o["af.menetelma"] = true; o["_k38"] = 1; kirjoita(o); }
     return o;
   }
   function kirjoita(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch (e) { /* ohita */ } }

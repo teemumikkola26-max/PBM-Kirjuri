@@ -1075,3 +1075,20 @@ a.row.u-kal,a.row.u-lt{background:var(--raised);border:1px solid var(--line);bor
 .card.aukot.ok .card-b{padding:10px 14px;font-size:14.5px;color:var(--ok);flex-wrap:nowrap}
 .ali-valinnat{margin:4px 0 8px}
 .kirjaus .lisa .aiemmat{margin:12px 0 0}
+
+/* ---- K3.8: tunnistuksen vahvistus ja tarkistuslista kamerassa ---- */
+.cp-ehd{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:6px 0 0}
+.cp-ehd.hidden{display:none}
+.cp-ehd .ehd-k{font-size:13px;color:#e8e3d8}
+.cp-ehd button{min-height:38px;border-radius:19px;padding:4px 14px;font:inherit;font-size:14px;font-weight:650;cursor:pointer;border:1px solid #8a8f98;background:transparent;color:#fff}
+.cp-ehd button.eka{background:#fff;color:#1c2430;border-color:#fff}
+.cp-ehd .ehd-muu{font-weight:500;color:#d9d4c8}
+.cp-need .cl-lista{display:flex;flex-direction:row;flex-wrap:wrap;gap:2px 10px;margin:2px 0}
+.cp-need .cl-k{display:inline;font-size:13px;color:#f7d9b9;white-space:nowrap}
+.cp-need .cl-k.ok{color:#9fd8b0}
+.cp-need.valmis{border-color:#5fae7a;background:rgba(95,174,122,.14)}
+.cp-need.valmis b{color:#bfe8cb}
+
+/* ---- K3.9: Mittalaite-tila kamerassa ---- */
+.cam.mode-laite .cp-need,.cam.mode-laite .cp-ehd,.cam.mode-laite .cp-meta,.cam.mode-laite .cp-muista{display:none!important}
+.cam .cam-mode button{white-space:nowrap;padding:6px 11px}

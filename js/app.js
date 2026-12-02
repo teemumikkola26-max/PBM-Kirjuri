@@ -345,7 +345,7 @@
     const m = M.menetelma(p.menetelma), k = S.kohde.id;
     if (m.kuntoarvio) return "#/k/" + k + "/kuntoarvio";
     if (m.akk) return "#/k/" + k + "/akk";
-    if (m.seuranta) return "#/k/" + k + "/seuranta";
+    if (m.seuranta) return "#/k/" + k + "/kuvaus?laite=1";   // K3.9: mittalaite suoraan kamerasta
     // Avaukset tehty, näytteitä puuttuu: suoraan näytteenottoon
     if (p.naytteet && Model.kohtaTehty(p) >= (p.maara || 1)) return "#/k/" + k + "/kuvaus?kohta=" + p.id + "&menetelma=nayte";
     return "#/k/" + k + "/kuvaus?kohta=" + p.id;
@@ -453,7 +453,7 @@
       // K3.7: yksi rivi Uuden kirjauksen alla; Kirjaa avaa kameran suoraan tähän kohtaan
       seur = '<a class="u-seur" href="' + kohtaHref(nx) + '"><span class="grow"><span class="u-seur-k">Seuraavaksi suunnitelmasta</span>' +
         '<span class="u-seur-t">' + esc(m.nimi + " · " + tehty + "/" + maara) + "</span>" + (st ? '<span class="u-seur-s">Olet: ' + esc(Model.tilaNimi(st.tila)) + "</span>" : "") + "</span>" +
-        '<span class="u-seur-a">' + (m.kuntoarvio || m.akk || m.seuranta ? "Avaa" : "Kirjaa") + icon("back", "flip") + "</span></a>";
+        '<span class="u-seur-a">' + (m.kuntoarvio || m.akk ? "Avaa" : "Kirjaa") + icon("back", "flip") + "</span></a>";
     }
 
     // Suunnitelma: kohdat ja niiden kirjaukset (avattavat)
@@ -475,7 +475,7 @@
         '<div class="grow"><div class="t">' + esc(m.nimi) + "</div>" + (ala ? '<div class="s">' + esc(ala) + "</div>" : "") + "</div>" +
         '<span class="count">' + esc(maaraTxt) + "</span>" + icon("back", onAuki ? "up" : "down") + "</button>" +
         (onAuki ? '<div class="pl-sis">' + hs.map(kirjausRivi).join("") +
-          '<div class="pl-napit"><a class="btn btn-sm" href="' + kohtaHref(p) + '">' + icon(m.kuntoarvio || m.akk || m.seuranta ? "list" : "cam") + (m.kuntoarvio || m.akk || m.seuranta ? "Avaa" : "Kirjaus tähän") + "</a>" +
+          '<div class="pl-napit"><a class="btn btn-sm" href="' + kohtaHref(p) + '">' + icon(m.kuntoarvio || m.akk ? "list" : "cam") + (m.kuntoarvio || m.akk ? "Avaa" : m.seuranta ? "Asenna mittalaite" : "Kirjaus tähän") + "</a>" +
           '<button class="btn btn-sm" data-act="kohtaMenu" data-id="' + p.id + '">Toiminnot…</button></div></div>' : "") + "</div>";
     }
     const planIds = new Set(k.suunnitelma.map((p) => p.id));

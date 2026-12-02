@@ -37,7 +37,8 @@
   ((window.MENETELMA_DATA && MENETELMA_DATA.menetelmat) || []).forEach((m) => { if (m.sanasto && m.sanasto.length) METHOD_WORDS[m.id] = m.sanasto.map((w) => (w.length <= 3 && !/^".*"$/.test(w) ? '"' + w + '"' : w)); });   // lyhyt sana kokonaisena ("pid" ei osu sanaan pidettiin)
   // Aistinvarainen tarkastelu valitaan vain, jos muuta menetelmää ei tunnisteta (sen sanat, kuten "havaittiin", ovat kaikissa havainnoissa)
   const VARALLA = ["aisti"];
-  function detectMethod(t) {
+  function detectMethod(t, ctx) { const r = arvioMenetelma(t, ctx); return r.varma ? r.id : null; }
+  function detectMethodSanat(t) {   // ennen K3.8: ensimmäinen osuma voittaa (vertailua varten)
     const hits = [];
     M.MENETELMAT.forEach((m) => {
       if (m.piilotettu || m.seuranta || m.kohdetaso) return;
@@ -99,6 +100,100 @@
 
   // Menetelmän tunnistussanat: menetelmäeditorissa muokatut tai oletukset
   const methodWords = (m) => Array.isArray(m.sanat) ? m.sanat : (METHOD_WORDS[m.id] || []);
+
+  /* =====================================================================
+     K3.8: menetelmän tunnistus pisteyttämällä (Teemu 1.12.2026: "menetelmä
+     tunnistetaan niin usein kuin suinkin mahdollista").
+     Kaikki vihjeet lasketaan yhteen sen sijaan, että ensimmäinen osuma voittaa:
+       - menetelmän nimi ja tunnistussanat (sanan alussa tai yhdyssanan sisällä)
+       - tunnusmerkit: yksiköt, välineet, rakennekerrokset ("12 l/s", "piikkimittari")
+       - äännetyt lyhenteet ("ärrä hoo" = RH, "pee koo oo" = PKO)
+       - yhden kirjaimen virhe (sumea)
+       - opittu malli (Learn), kuvasta luettu mittarinäyttö, suunnitelman avoimet kohdat tilassa
+     Tulos: { id, varma, ehdokkaat }. Varma asetetaan, epävarma kysytään ("RH-mittaus?").
+     Väärä varma on huonompi kuin kysytty, joten raja on tiukka. Mittaus: tests/test_tunnistus.py
+     ===================================================================== */
+  const PUHE = [
+    [/ (?:ärrä|äärä|ärr|err|er|är) ?(?:hoo|hoon|ho)(?= )/gu, " rh"], [/ (?:errhoo|ärrähoo|erhoo)(?= )/gu, " rh"],
+    [/ (?:pe|pee) (?:koo|ko) (?:oo|o)(?= )/gu, " pko"], [/ (?:äm|ämm|ämmä) (?:aa|a) (?:koo|ko)(?= )/gu, " mak"],
+    [/ (?:see|se) (?:oo|o) (?:kaksi|2)(?= )/gu, " co2"], [/ (?:vee|ve) (?:oo|o) (?:see|se)(?= )/gu, " voc"],
+    [/ (?:pee|pe) (?:ii|i) (?:dee|de)(?= )/gu, " pid"], [/ (?:ärrä|er) (?:aa|a) (\d+)(?= )/gu, " ra$1"]
+  ];
+  const puhe = (t) => PUHE.reduce((x, [re, r]) => x.replace(re, r), t);
+  // Tunnusmerkit [menetelmä, säännöllinen lauseke normalisoidulle tekstille, paino]
+  const MERKIT = [
+    ["rh", "porarei", 3], ["rh", "mittausputk", 3], ["rh", "tasaantumisai", 3], ["rh", "(mittaus|mitta)? ?syvyy", 2.5], ["rh", "syvyyde", 2],
+    ["rh", "\\d+ (mm|milli\\S*) (\\S+ ){0,4}\\d+( \\d+)? (%|prosent)", 3], ["rh", "\\d+( \\d+)? (%|prosent\\S*) (\\S+ ){0,3}\\d+ (mm|milli)", 3], ["rh", "laatan kostey", 3],
+    ["pintakosteus", "osoitti", 3], ["pintakosteus", "vertailu", 2.5], ["pintakosteus", "kohonnei\\S* lukem", 2], ["pintakosteus", "lukem\\S* (on )?kohol", 2],
+    ["avaus", "sisältä ulos", 4], ["avaus", "(kipsilev|lastulev|höyrynsul|muovikalv|tuulensuoj|mineraalivil|villa|eriste|purettiin|avattiin|jalkalist)", 1.2, "materiaali"],
+    ["nayte", "laboratori", 3], ["nayte", "näytepus", 4], ["nayte", "(asbest|pah |pcb)", 2],
+    ["merkkiaine", "ilmaisim", 2.5], ["merkkiaine", "mak( |\\d)", 4], ["merkkiaine", "merkkikaasu", 4],
+    ["lampokuvaus", "lämpökamer", 5], ["lampokuvaus", "viilenty", 2.5], ["lampokuvaus", "ulkona (miinus|pakkas)", 1.5],
+    ["paine", "\\d+ (pa|pascal\\S*)( |$)", 4], ["paine", "(ulkoilmaan|ulos|tilaan|käytävään|eteiseen|porrashuoneeseen) nähden", 2],
+    ["sisailma", "henkilö", 1], ["sisailma", "huoneilm", 3],
+    ["ilmamaara", "\\d+( \\d+)? (l s|litraa sekun\\S*)( |$)", 4], ["ilmamaara", "(tulo|poisto)?ilmaventtiil", 2],
+    ["puukosteus", "piikkimittar", 5], ["puukosteus", "\\d+( \\d+)? p %", 4], ["puukosteus", "(alajuoks|runkotolp|koolau|kattotuol)", 1.5],
+    ["aisti", "(tummu|halkea|hilseil|kuprui|aue|vesivuotojälk|vuotojälk|jälki|haju|lohkeil|tummentu|värjäyty|kosteusjälk)", 1.5]
+  ];
+  const MERKIT_RE = MERKIT.map(([id, re, w, ryhma]) => ({ id, re: new RegExp("(^| )" + re, "gu"), w, ryhma }));
+  // Vahva tunnistussana: menetelmän nimi tai sana, joka itse kertoo menetelmän (mittaus, kartoitus, koe, kuvaus, avaus, näyte)
+  const VAHVA = /(mittau|kartoitu|koe$|kokee|kuvau|avau|näyte|näytte|termograf|osoitin|seuranta|tarkastelu|tarkastu)/u;
+  const sanaOsuu = (t, w) => {
+    const raw = String(w).trim(); if (!raw) return null;
+    const re = stemRe(raw), m = re.exec(t);
+    if (m) return { i: m.index, sisalla: false };
+    // Yhdyssanan sisällä ("poistopäätelaitteelta" ~ päätelaite): vain pitkät, ei lainausmerkeissä olevat
+    const st = raw.toLowerCase(); if (/^".*"$/.test(raw) || st.replace(/[^a-zåäö]/g, "").length < 6 || st.includes(" ")) return null;
+    const j = t.indexOf(st); return j > 0 ? { i: t.lastIndexOf(" ", j), sisalla: true } : null;
+  };
+  function arvioMenetelma(t, ctx) {
+    t = puhe(t);
+    const piste = {}, lisaa = (id, w) => { piste[id] = (piste[id] || 0) + w; };
+    const alku = (i) => t.slice(0, i).split(" ").filter(Boolean).length < 3;   // kolmen ensimmäisen sanan joukossa
+    M.MENETELMAT.forEach((m) => {
+      if (m.piilotettu || m.seuranta || m.kohdetaso) return;
+      let paras = 0;
+      const sanat = methodWords(m).length ? methodWords(m) : [norm(m.nimi).trim().slice(0, Math.max(5, norm(m.nimi).trim().length - 2))];
+      for (const w of sanat) {
+        const o = sanaOsuu(t, w); if (!o) continue;
+        const ww = String(w).replace(/"/g, "").toLowerCase(), nimi = norm(m.nimi);
+        let p = VAHVA.test(ww) || ww.length <= 3 || (ww.length >= 5 && nimi.includes(" " + ww)) ? 4 : 2;   // menetelmän nimen alku on vahva
+        if (o.sisalla) p *= 0.75;
+        if (alku(o.i)) p += 2;
+        paras = Math.max(paras, p) + (paras ? 0.5 : 0);   // useampi sana vahvistaa vähän
+      }
+      if (paras) lisaa(m.id, paras);
+    });
+    const ryhmat = {};
+    MERKIT_RE.forEach((x) => {
+      x.re.lastIndex = 0; const n = (t.match(x.re) || []).length; if (!n) return;
+      if (x.ryhma) { ryhmat[x.id + x.ryhma] = (ryhmat[x.id + x.ryhma] || 0) + n; return; }
+      lisaa(x.id, x.w);
+    });
+    MERKIT_RE.filter((x) => x.ryhma).forEach((x) => { const n = ryhmat[x.id + x.ryhma]; if (n) lisaa(x.id, Math.min(4, n >= 2 ? x.w * n + 1 : x.w)); });
+    // Yhden kirjaimen virhe sanelun alussa
+    const f = sumeaMenetelma(t); if (f && !(piste[f] >= 4)) lisaa(f, 4);
+    // Kuvasta luettu mittarinäyttö (ctx.naytto = { RH, T, ppm, Pa })
+    const nt = ctx && ctx.naytto;
+    if (nt) { if (nt.RH != null) { lisaa("rh", 2.5); lisaa("sisailma", 1.5); } if (nt.ppm != null) lisaa("sisailma", 4); if (nt.Pa != null) lisaa("paine", 4); }
+    // K3.9: kuvista opittu (samankaltainen kuin aiemmat tämän menetelmän kuvat): vain kysymykseksi, ei yksin varma
+    if (ctx && ctx.kuva && ctx.kuva.id) lisaa(ctx.kuva.id, 3);
+    // Opittu malli
+    if (ctx && ctx.opittu) lisaa(ctx.opittu.id, 3 * (ctx.opittu.p || 1));
+    const tekstista = Object.keys(piste).some((id) => !VARALLA.includes(id) && piste[id] >= 2);
+    // Suunnitelman avoimet kohdat tässä tilassa (vain kysymykseksi, ei yksin varmaksi)
+    const sk = ctx && ctx.suunnitelma ? ctx.suunnitelma : [];
+    sk.forEach((x) => lisaa(x.id, x.tilassa ? 1.5 : 0.4));
+    // Aistinvarainen vain varalla: jos muu menetelmä on selvästi mukana, aisti ei kilpaile
+    const muut = Object.keys(piste).filter((id) => !VARALLA.includes(id));
+    if (muut.some((id) => piste[id] >= 2)) VARALLA.forEach((id) => delete piste[id]);
+    const jarj = Object.keys(piste).map((id) => ({ id, p: Math.round(piste[id] * 10) / 10 })).sort((a, b) => b.p - a.p);
+    const [e1, e2] = jarj;
+    if (!e1 || e1.p < 1.5) return { id: null, varma: false, ehdokkaat: jarj.filter((x) => x.p >= 1).slice(0, 2) };
+    const ero = e1.p - (e2 ? e2.p : 0);
+    const varma = (tekstista || VARALLA.includes(e1.id)) && ((e1.p >= 4 && ero >= 2) || (e1.p >= 6 && ero >= 1.5) || (VARALLA.includes(e1.id) && !e2));
+    return { id: varma ? e1.id : null, varma, ehdokkaat: jarj.filter((x) => x.p >= 1.5).slice(0, 2), pisteet: jarj };
+  }
 
   /* ---------- Tulos ---------- */
   const OK_DEF = ["ei huomautettava", "ei poikkeam", "ei poikkeav", "ei vaurio", "ei merkkejä", "ei viitteitä", "ei havaittu", "ei todettu", "ei havaintoja", "ei kosteutta", "ei kohonnei", "ei mikrobi",
@@ -307,6 +402,34 @@
   const aseta = (k, on) => Asetukset.set("af." + k, !!on);
   const enabled = () => AF_KEYS.some(paalla);
   function setEnabled(on) { AF_KEYS.forEach((k) => aseta(k, on)); }
+  /* K3.8: tunnistuksen konteksti kirjaukselle */
+  const ehdotukset = new Map();   // h.id -> [{id, p}] epävarmat ehdotukset ("RH-mittaus?"), ei tallenneta
+  function suunnitelmaVihje(h) {
+    const k = S.kohde; if (!k || !(k.suunnitelma || []).length) return [];
+    const tila = h.sijainti && h.sijainti.tilaId ? Model.tila(h.sijainti.tilaId) : null;
+    const tun = tila && tila.tunnus ? String(tila.tunnus).toLowerCase() : null;
+    const out = {};
+    k.suunnitelma.forEach((p) => {
+      if (p.pois || !p.menetelma || M.menetelma(p.menetelma).kohdetaso) return;
+      if (Model.kohtaTehty(p) >= (p.maara || 1)) return;
+      const tilassa = !!(tila && (p.tilaId === tila.id || (tun && new RegExp("(^|[^0-9a-zåäö])" + tun.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^0-9a-zåäö]|$)", "u").test(String(p.kuvaus || "").toLowerCase()))));
+      out[p.menetelma] = out[p.menetelma] || tilassa;
+    });
+    return Object.keys(out).map((id) => ({ id, tilassa: out[id] }));
+  }
+  function kontekstiHavainnolle(h, af) {
+    let opittu = null;
+    if (af.ennuste && window.Learn) { try { opittu = Learn.predict(h); } catch (e) { opittu = null; } }
+    return { suunnitelma: suunnitelmaVihje(h), opittu, naytto: naytot.get(h.id) || null, kuva: kuvaVihjeet.get(h.id) || null };
+  }
+  const naytot = new Map();   // h.id -> mittarinäytön lukemat kuvasta ({ RH, T })
+  function asetaNaytto(h, arvot) { naytot.set(h.id, arvot); }
+  const kuvaVihjeet = new Map();   // K3.9: h.id -> { id, p } kuvista opitusta
+  function asetaKuva(h, e) { if (e) kuvaVihjeet.set(h.id, e); else kuvaVihjeet.delete(h.id); }
+  // Ehdotus näytetään, kun menetelmää ei ole tai se on vain oletus / edellisestä tuotu (auto = true), ei sanelusta tai tutkijalta
+  const oletusMenetelma = (h) => !!(h && h.menetelma && h.auto && h.auto.menetelma === true);
+  const ehdotus = (h) => (h && (!h.menetelma || oletusMenetelma(h)) ? (ehdotukset.get(h.id) || []).filter((x) => x.id !== h.menetelma) : []);
+
   async function apply(h) {
     h.auto = h.auto || {};
     const af = asetukset();
@@ -314,7 +437,10 @@
     const changes = [];
     const canSet = (key, cur) => !cur || h.auto[key];
 
-    let mid = af.menetelma ? detectMethod(t) : null;
+    // K3.8: pisteytys + konteksti (suunnitelma tilassa, opittu malli, kuvasta luettu mittarinäyttö)
+    const arvio = af.menetelma ? arvioMenetelma(t, kontekstiHavainnolle(h, af)) : null;
+    let mid = arvio && arvio.varma ? arvio.id : null;
+    if (arvio && !mid && canSet("menetelma", h.menetelma)) ehdotukset.set(h.id, arvio.ehdokkaat); else ehdotukset.delete(h.id);
     // Märkätilakartoitus sisältää pintakosteuden ja aistinvaraisen: "pko 45" ei vaihda menetelmää
     if (mid && h.menetelma && (M.menetelma(h.menetelma).sisaltaa || []).includes(mid)) mid = h.menetelma;
     if (mid && canSet("menetelma", h.menetelma) && mid !== h.menetelma) {
@@ -397,5 +523,5 @@
   Vocab.define("tilat", { group: "Sanelu: sijainti", title: "Tilojen nimet", type: "map", defaults: ROOM_DEF,
     help: "sana = tilan nimi. Jos kohteessa ei vielä ole tilaa, se luodaan tällä nimellä. Kohteen omat tilat ja tunnukset (A101) tunnistetaan aina." });
 
-  window.Auto = { asetukset, paalla, aseta, enabled, setEnabled, METHOD_WORDS, methodWords, TUNNUS_PREFIX, apply, manual, markCarried, autoKohta, autoTunnus, _detect: { detectMethod, detectTulos, detectPart, detectRoom, norm, stemRe } };
+  window.Auto = { ehdotus, oletusMenetelma, asetaNaytto, asetaKuva, suunnitelmaVihje, asetukset, paalla, aseta, enabled, setEnabled, METHOD_WORDS, methodWords, TUNNUS_PREFIX, apply, manual, markCarried, autoKohta, autoTunnus, _detect: { detectMethod, detectMethodSanat, arvioMenetelma, puhe, detectTulos, detectPart, detectRoom, norm, stemRe } };
 })();

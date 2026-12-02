@@ -114,9 +114,24 @@
     }
 
     /* Sanelusta tunnistetut tiedot (menetelmä, tila, rakenneosa, tulos) */
+    /* K3.9: tunnistus myös kirjoittaessa (ennen vain, kun tekstikenttä menetti kohdistuksen).
+       Kirjoittaessa päivitetään otsikko, tunnistetut tiedot ja puutteet; koko näkymä piirretään,
+       kun kenttä menettää kohdistuksen, jotta kirjoituskohta ei hyppää. */
+    let autoKesken = Promise.resolve(), piirraLopuksi = false;
+    async function runAutoElava() {
+      const changes = await Auto.apply(h);
+      if (!changes.length || !root.isConnected) return;
+      save(); piirraLopuksi = true;
+      const m2 = M.menetelma(h.menetelma), ots = root.querySelector(".tb-title h1");
+      if (ots) ots.textContent = nro(h) + (h.menetelma ? " · " + m2.nimi : " · Kirjaus");
+      const pm = root.querySelector("[data-poim]"); if (pm) pm.innerHTML = poimitutHtml();
+      paintAukot();
+    }
+    const autoSoonCard = UI.debounce(() => { autoKesken = runAutoElava(); }, 700);
     async function runAuto() {
       const changes = await Auto.apply(h);
-      if (!changes.length) return;
+      if (!changes.length) { if (piirraLopuksi) { piirraLopuksi = false; paint(); } return; }
+      piirraLopuksi = false;
       const shown = changes.filter((c) => ["menetelmä", "tila", "rakenneosa", "rakennusosa", "kenttä", "taulukko"].includes(c.kentta));
       if (shown.length) toast("Sanelusta: " + shown.slice(0, 3).map((c) => c.arvo).join(", ") + (shown.length > 3 ? " ja " + (shown.length - 3) + " muuta" : ""), 3000);
       save(); paint();
@@ -315,7 +330,7 @@
         // 2. Havainnot yhdessä tekstissä
         '<section class="card"><div class="card-b">' +
         '<textarea class="autogrow havaintoteksti" data-t="sanelu" aria-label="Havainnot" placeholder="Havainnot, mittaukset ja tiedot. Sanele tai kirjoita: esim. ”PKO lattia ovensuussa koholla, laattojen saumoissa tummumaa”">' + esc(h.sanelu) + "</textarea>" +
-        '<div class="dict-prev" data-prev="sanelu"></div>' + audio + poimitutHtml() + "</div></section>" +
+        '<div class="dict-prev" data-prev="sanelu"></div>' + audio + '<div data-poim>' + poimitutHtml() + "</div></div></section>" +
         // 3. Puuttuvat
         '<div data-aukot>' + aukotHtml() + "</div>" +
         mittaukset + aliHtml("linkit") +
@@ -658,7 +673,7 @@
     }
     root.oninput = (e) => {
       const t = e.target;
-      if (t.matches("textarea[data-t]")) { h[t.dataset.t] = t.value; save(); }
+      if (t.matches("textarea[data-t]")) { h[t.dataset.t] = t.value; save(); if (t.dataset.t === "sanelu") autoSoonCard(); }
       else if (t.matches("[data-tc]")) {
         const f = tableField(t.dataset.tf);
         const row = f && M.rivit(h, f).find((r) => r.id === t.dataset.tr);
@@ -699,7 +714,12 @@
       else if (t.matches('[data-a="kaosa"]')) { h.kaOsa = t.value || null; Auto.manual(h, "kaOsa"); save(); if (t.closest(".aukko-ed")) { aukkoAuki = null; paint(); } }
       else if (t.matches('[data-a="alimuu"]') && t.value) { aliAloita(t.value); }
       else if (t.matches('[data-a="akkosa"]')) { h.akkOsa = t.value || null; Auto.manual(h, "akkOsa"); save(); if (t.closest(".aukko-ed")) { aukkoAuki = null; paint(); } }
-      else if (t.matches('textarea[data-t="sanelu"]')) runAuto();
+      else if (t.matches('textarea[data-t="sanelu"]')) {
+        // Kenttä menetti kohdistuksen usein siksi, että tutkija napauttaa painiketta: piirto vasta napautuksen
+        // jälkeen, ettei näkymä vaihdu sormen alla (napautus ei muuten osu). Valmis odottaa tämän.
+        autoSoonCard.cancel ? autoSoonCard.cancel() : null;
+        autoKesken = new Promise((r) => setTimeout(r, 350)).then(() => (root.isConnected ? runAuto() : null));
+      }
       else if (t.matches("[data-tc]")) {
         const f = tableField(t.dataset.tf);
         const row = f && M.rivit(h, f).find((r) => r.id === t.dataset.tr);
@@ -828,7 +848,12 @@
       else if (a === "view") viewer(+b.dataset.i);
       else if (a === "menetelma") MethodPicker.openSheet({ selected: h.menetelma, excludeHavainto: h.id, onSelect: selectMethod });
       else if (a === "valmis") {
+        // K3.9: kesken jäänyt tunnistus valmiiksi ennen poistumista (tekstiin tehty korjaus ehtii mukaan)
+        const ta = root.querySelector('textarea[data-t="sanelu"]');
+        if (ta && ta.value !== h.sanelu) h.sanelu = ta.value;
+        try { await autoKesken; await Auto.apply(h); } catch (er) { /* tunnistus ei estä tallennusta */ }
         save.flush();
+        if (window.Kuvatunnistus) Kuvatunnistus.opiKirjauksesta(h);   // K3.9: korjattu menetelmä opettaa kuvista
         const n = Check.havaintoAukot(h).length;
         if (window.Taidot && n) Taidot.mittari("puuttuvia", n);
         toast(n ? "Tallennettu. Raporttia varten puuttuu " + n + (n === 1 ? " tieto." : " tietoa.") : "Tallennettu", 2500);
