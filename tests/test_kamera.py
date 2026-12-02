@@ -51,8 +51,9 @@ async def main():
     n=await pg.evaluate("App.S.havainnot.slice(-1)[0].kuvat.length")
     check("kumoa-komento poisti kuvan", n==1, n)
     await sanele(pg, "RH-mittaus 102 lattia")
-    muista=await pg.inner_text("[data-muista]")
-    check("Muista-rivi menetelmälle", len(muista)>5, muista)
+    # K3.8: Muista-rivin korvaa tarkistuslista, kun menetelmällä on pakollisia tietoja
+    lista=await pg.inner_text("[data-need]")
+    check("tarkistuslista menetelmälle", "Tunnus" in lista or "tunnus" in lista, lista)
     await pg.screenshot(path=OUT+"/21_kamera_muista.png")
     # AKK: ei pikavalintaa, osio sanelusta
     await pg.evaluate("Asetukset.set('pv.milloin','aina')")

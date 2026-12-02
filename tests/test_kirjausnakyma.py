@@ -44,11 +44,11 @@ async def main():
     await pg.fill(".havaintoteksti", "Rivi\n"*14); await pg.wait_for_timeout(200)
     h1=await pg.evaluate("document.querySelector('.havaintoteksti').offsetHeight")
     check("tekstilaatikko kasvaa", h1>h0+80, (h0,h1))
-    await pg.fill(".havaintoteksti", "Porareikä lattiassa suihkun vieressä."); await pg.wait_for_timeout(500)
+    await pg.fill(".havaintoteksti", "Lattiassa suihkun vieressä."); await pg.wait_for_timeout(500)
     # avaa ensimmäinen puute ja merkitse Ei tiedossa
     first=names[0]
-    await pg.click(".aukko >> nth=0 >> .row"); await pg.wait_for_timeout(300)
-    check("napautus avaa vastauksen", await pg.locator(".aukko-ed").count()==1)
+    # K3.7: ensimmäinen puute on valmiiksi auki
+    check("ensimmäinen puute auki valmiiksi", await pg.locator(".aukko-ed").count()==1)
     check("Ei tiedossa ja OK", await pg.locator('[data-a="eitied"]').count()==1 and await pg.locator('[data-a="aukkook"]').count()==1)
     await pg.screenshot(path=OUT+"/11_kirjaus_aukko.png", full_page=True)
     await pg.click('[data-a="eitied"]'); await pg.wait_for_timeout(500)
@@ -57,7 +57,7 @@ async def main():
     check("tallentui eiTiedossa", await pg.evaluate(f"App.Model.havainto('{hid}').eiTiedossa.length")==1)
     # sanele puuttuva: tulos tai kenttä
     if await pg.locator(".aukko").count():
-      await pg.click(".aukko >> nth=0 >> .row"); await pg.wait_for_timeout(300)
+      if not await pg.locator(".aukko-ed").count(): await pg.click(".aukko >> nth=0 >> .row"); await pg.wait_for_timeout(300)
       await pg.evaluate("window.__sanelu='poikkeama, mittaussyvyys 40 mm'")
       bb=await pg.locator('[data-dictbtn="aukko"]').bounding_box()
       await pg.mouse.move(bb["x"]+10,bb["y"]+10); await pg.mouse.down(); await pg.wait_for_timeout(400); await pg.mouse.up(); await pg.wait_for_timeout(800)

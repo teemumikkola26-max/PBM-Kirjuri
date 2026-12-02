@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K3.7
+## Tila: versio K3.9
 
 | Valmis | Kuvaus |
 |---|---|
@@ -40,6 +40,12 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Korjaukset (K3.6) | Poista kirjaus poistaa kirjauksen (ennen sulkemisen tallennus palautti sen). Kohdesivun suunnitelman kohdan avaus ei vieritä sivua ylös (pohjakuvan korkeus varataan etukäteen) |
 | Selkeytetty kohdesivu (K3.7) | Ylhäältä alas: Uusi kirjaus, yksi rivi *Seuraavaksi suunnitelmasta* (Kirjaa avaa kameran siihen kohtaan), ennen ensimmäistä kirjausta *Ennen lähtöä* (kalusto ja lähtötietojen huomiot ja aiemmat tutkimukset), pohjakuva rajattuna piirustusalueeseen (vain Koko näyttö -painike, zoomaus sormilla), olosuhdeseuranta vain kun laitteita on, suunnitelma (punainen vain puutteelle), Viimeistele. Raporttityyppi otsikon alla; vaihto, pohjakuvan merkinnät ja PDF *Lisää toimintoja* -kohdassa. Tallennuspilleri vain pilvikäytössä |
 | Selkeytetty kirjausnäkymä (K3.7) | Tunnistetut tiedot ja lukemat ("30 mm: RH 82 % · T 20,5 °C") tekstin alla, ensimmäinen puuttuva tieto valmiiksi auki, mittaustaulukot omassa Mittaukset-kortissa, *+ Alustava tulkinta* pääsivulla, Merkitse pohjaan sijaintirivillä. Menetelmä, suunnitelman kohta, muut kentät, samassa kohdassa tehtävät, aiemmat tutkimukset ja poisto *Kaikki tiedot* -osiossa. Alapalkki: Lisää kuva · Sanele · Valmis |
+| Menetelmän tunnistus (K3.8) | Pisteytys kaikista vihjeistä (`Auto._detect.arvioMenetelma`): nimi ja tunnistussanat myös yhdyssanan sisällä, tunnusmerkit (yksiköt, välineet, rakennekerrokset), äännetyt lyhenteet ("ärrä hoo" = RH, "pee koo oo" = PKO), yhden kirjaimen virhe, opittu malli, kuvasta luettu mittarinäyttö ja suunnitelman avoimet kohdat tilassa. Varma asetetaan, epävarma kysytään kamerassa ("Onko tämä Pintakosteuskartoitus?") ja Valmis-kyselyssä (todennäköinen ensin). Tunnistus sanelusta on nyt oletuksena päällä (kytketään päälle kerran myös vanhoissa asennuksissa). Mittaus: `tests/test_tunnistus.py` (108 sanelua: 100 % oikein tai kysytty, 0 väärin; erillinen tarkistusaineisto 41 sanelua: 92,7 %, ennen 82,9 %, 0 väärin) |
+| Tarkistuslista kamerassa (K3.8) | Heti kun menetelmä on tiedossa: menetelmän pakolliset tiedot rivinä, kohta rastittuu kun se on sanottu ("✓ Mittauspisteen tunnus ○ Tasaantumisaika …"). Korvaa Muista-rivin ja puuteluettelon |
+| Kuvista oppiminen (K3.9) | `js/kuvatunnistus.js`: kuvamalli (MobileNetV3-runko, `lib/kuvamalli`, TensorFlow.js `lib/tfjs`) muuttaa kuvan 720 luvun kuvaajaksi puhelimessa. Vahvistetun kirjauksen kaksi ensimmäistä kuvaa tallentuvat menetelmän esimerkeiksi (8-bittinen kuvaaja, enintään 60 menetelmää kohden, vain tämä puhelin, localStorage `ks.kuvaopit`). Uutta kuvaa verrataan esimerkkeihin (kolmen lähimmän kosinisamankaltaisuus, raja 0,75, ero toiseen 0,06); ehdotus näkyy kysymyksenä ("Onko tämä Rakenneavaus?", "Mittalaite?"). Kuva ei yksin aseta menetelmää. Hiljainen oletus ei opeta. Asetus *Kuvista oppiminen*; tyhjennys Menetelmät-näkymässä |
+| Kuvamallin tietoturva (K3.9) | Kirjasto ja malli npm-paketeista tarkistussummin, ladataan vasta tarvittaessa sovelluksen omasta osoitteesta ja tallennetaan offline-välimuistiin. CSP ennallaan (ei `unsafe-eval`, connect-src 'self'); tf.min.js:stä poistettu kolme merkkijonon ajoa koodina (`lib/VERSIONS.txt`). Kuvaajat eivät kulje viennissä, varmuuskopiossa, pilvessä eivätkä taidoissa |
+| Mittalaite kamerasta (K3.9) | Kameran kolmas välilehti *Mittalaite* (myös `?laite=1` ja suunnitelman *Asenna mittalaite*): Valmis lisää laitteen olosuhdeseurantaan ilman sanaa "olosuhdeseuranta", *+ Seuraava laite* avaa seuraavan |
+| Tunnistus Täydennä tiedot -näkymässä (K3.9) | Tekstin korjaus tunnistetaan heti (700 ms viive): otsikko, tunnistetut tiedot ja puuttuvat päivittyvät. Valmis odottaa kesken jääneen tunnistuksen ennen tallennusta |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 
@@ -127,6 +133,8 @@ for t in tests/test_*.py; do python3 $t; done
 | `test_k35.py` | kohdesivun pohjakuvan nipistys, loitonnus, napautus zoomattuna, sivun vieritys |
 | `test_k36.py` | Valmis-kysely, vierityskohta, poisto, sumea menetelmä, minuutit, mitat ≠ tila, tulos pois, RH-lukema kuvasta |
 | `test_k37.py` | kohdesivun järjestys, rajattu pohjakuva ja napautus, kirjausnäkymän lukemat, tulkinta, Kaikki tiedot |
+| `test_k38.py` | äännetty lyhenne, tarkistuslista, vahvistuskysymys, Valmis-kysely, mittarinäyttö- ja suunnitelmavihje |
+| `test_tunnistus.py` | menetelmän tunnistuksen mittaus (`tests/data/sanelut.json`; tarkistusaineisto `sanelut_tarkistus.json`, jota ei käytetä säätämiseen) |
 | `test_reitit_laite.py` | kaikki näkymät ilman pilveä, ei JS-virheitä |
 
 ## Tiekartta

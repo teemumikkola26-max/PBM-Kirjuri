@@ -34,8 +34,8 @@ async def main():
         check("luo sallittu", not await pg.locator('[data-uk="luo"]').is_disabled())
         await pg.screenshot(path=OUT + "/k33_03_uusi_valittu.png", full_page=True)
         await pg.click('[data-uk="luo"]'); await pg.wait_for_timeout(900)
-        txt = await pg.inner_text("main")
-        check("kohdesivu: raportti", "VSS-tarkastus" in txt)
+        txt = await pg.inner_text("body")
+        check("kohdesivu: raportti", "VSS-tarkastus" in txt)   # K3.7: otsikon alla
         check("kohdesivu: pääpainike", await pg.locator(".u-paa").count() == 1)
         check("kohdesivu: ei pohjakuvaa -kortti", "Ei pohjakuvaa" in txt)
         check("kalustokortti ennen 1. kirjausta", "Mukaan kentälle" in txt)
@@ -56,6 +56,7 @@ async def main():
         check("paluu: Kohde", (await pg.inner_text(".tb-back-t")).strip() == "Kohde")
         # raportin vaihto
         await pg.goto(U + "#/k/" + kid); await pg.wait_for_timeout(700)
+        await pg.evaluate("document.querySelector('[data-act=raporttiVaihda]').closest('details').open=true"); await pg.wait_for_timeout(300)   # K3.7: vaihto Lisää toimintoja -kohdassa
         await pg.click('[data-act="raporttiVaihda"]'); await pg.wait_for_timeout(300)
         await pg.click('.sheet [data-rv="kuntoarvio"], [data-rv="kuntoarvio"] >> nth=-1'); await pg.wait_for_timeout(700)
         r = await pg.evaluate("[App.S.kohde.raportti, App.S.kohde.oletusMenetelma, App.S.kohde.suunnitelma.map(p=>p.menetelma).join(',')]")
@@ -103,9 +104,10 @@ async def main():
         sr = await pg.evaluate("(App.S.kohde.seuranta||[]).map(x=>[x.nro,x.sijainti.tilaId,x.kuvat.length])")
         check("seuranta-kirjaus -> laite MIR3", sr == [[3, "t1", 1]], sr)
         txt = await pg.inner_text("main")
-        check("seurantakortti kohdesivulla", "Olosuhdeseuranta" in txt and "Seurannassa 1 laite" in txt, "")
+        check("seurantakortti kohdesivulla", "Olosuhdeseuranta" in txt and "1 laite käynnissä" in txt, "")
         await pg.screenshot(path=OUT + "/k33_08_seuranta.png", full_page=True)
         # AKK: osiot kohdesivulla pikavalinnoin, viimeistelyssä loput kunnossa
+        await pg.evaluate("document.querySelector('[data-act=raporttiVaihda]').closest('details').open=true"); await pg.wait_for_timeout(300)
         await pg.click('[data-act="raporttiVaihda"]'); await pg.wait_for_timeout(300)
         await pg.click('[data-rv="asuntokauppa"] >> nth=-1'); await pg.wait_for_timeout(800)
         check("AKK osiot kortissa", await pg.locator(".os-kortti .os-p").count() == 18, await pg.locator(".os-kortti .os-p").count())
