@@ -427,7 +427,7 @@
       (t.merkinta && t.merkinta.syy ? " " + esc(t.merkinta.syy) : "") + (obs.length ? " · " + obs.length + " havaintoa" : "") + "</p>" +
       '<div style="display:flex;flex-direction:column;gap:8px">' +
       '<button class="btn btn-primary" data-a="kuva">' + icon("cam") + "Kuva + sanelu tässä tilassa</button>" +
-      (!obs.length && !t.merkinta ? '<button class="btn" data-a="ok">Tarkastettu, ei huomautettavaa</button><button class="btn" data-a="eip">Ei pääsyä + syy</button>' : "") +
+      (!obs.length && !t.merkinta ? '<button class="btn" data-a="ok">Tarkastettu, ei huomautettavaa</button><button class="btn" data-a="eip">Ei pääsyä + syy</button><button class="btn" data-a="raj">Ei kuulu tutkimukseen</button>' : "") +
       (t.merkinta ? '<button class="btn" data-a="clear">Poista merkintä (' + esc(M.TILASTATUS[t.merkinta.tila].l.toLowerCase()) + ")</button>" : "") +
       (kerros && kerros.planId ? '<button class="btn" data-a="place">' + icon("pin") + (t.pos ? "Siirrä merkki pohjakuvassa" : "Sijoita pohjakuvaan") + "</button>" : "") +
       (unconf ? '<button class="btn" data-a="conf">' + icon("ok") + "Nimi on oikein</button>" : "") +
@@ -446,6 +446,7 @@
           t.merkinta = { tila: "ei_paasya", syy, aika: Date.now() };
           await Model.saveKohde(); App.render();
         });
+        on("raj", async () => { t.merkinta = { tila: "rajattu", syy: "Ei kuulu tutkimukseen", aika: Date.now() }; await Model.saveKohde(); close(); App.render(); });
         on("clear", async () => { t.merkinta = null; await Model.saveKohde(); close(); App.render(); });
         on("place", () => {
           close(); placingRoom = t.id; currentFloor = t.kerrosId;
@@ -849,5 +850,51 @@
     paint();
   }
 
-  window.Plan = { merkitse, merkinnatSvg, MW, tilaPisteessa, sisalla, view, locationSheet, kysyTila, luoTila, asetaPohja, detectRooms, searchRooms, recentRooms, roomActions, pinsHtml, detectRooms, reviewRooms, confirmRoom };
+  /* K3.10: tutkimuksen rajaus. Valitaan tilat, jotka kuuluvat tutkimukseen; muut merkitään "Ei kuulu
+     tutkimukseen" (raportissa rajauksena, Viimeistele ei kysy niitä). Toimii myös ilman lähtötietopakettia. */
+  function rajaus() {
+    const k = S.kohde;
+    if (!k || !k.tilat.length) return Promise.resolve(false);
+    const kerrokset = (k.kerrokset || []).map((e) => e.id).concat([null]);
+    const ryhma = (kid) => k.tilat.filter((t) => (t.kerrosId || null) === kid || (kid === null && !Model.kerros(t.kerrosId)))
+      .sort((a, b) => String(a.tunnus || a.nimi || "").localeCompare(String(b.tunnus || b.nimi || ""), "fi", { numeric: true }));
+    const rivi = (t) => {
+      const obs = S.havainnot.some((h) => h.sijainti && h.sijainti.tilaId === t.id);
+      const st = Model.tilaStatus(t);
+      return '<label class="raj-rivi"><input type="checkbox" data-t="' + t.id + '"' + (st !== "rajattu" ? " checked" : "") + (obs ? " disabled" : "") + ">" +
+        "<span>" + esc(Model.tilaNimi(t)) + (obs ? ' <small class="hint">kirjauksia</small>' : st === "ei_paasya" ? ' <small class="hint">ei pääsyä</small>' : "") + "</span></label>";
+    };
+    return new Promise((resolve) => {
+      sheet("<h3>Tutkimuksen rajaus</h3><p class=\"hint\" style=\"margin-top:-4px\">Valitse tilat, jotka kuuluvat tutkimukseen. Muut merkitään: ei kuulu tutkimukseen (raportissa rajauksena). Tila, jossa on kirjauksia, kuuluu aina tutkimukseen.</p>" +
+        '<div class="row-btns" style="margin:0 0 8px"><button type="button" class="btn btn-sm" data-r="kaikki">Kaikki</button><button type="button" class="btn btn-sm" data-r="ei">Ei mitään</button></div>' +
+        '<div class="raj-lista">' + kerrokset.map((kid) => {
+          const ts = ryhma(kid); if (!ts.length) return "";
+          const e = kid && Model.kerros(kid);
+          return (kerrokset.length > 2 || !e ? '<div class="label" style="margin:10px 0 4px">' + esc(e ? e.nimi : "Muut tilat") + "</div>" : "") + ts.map(rivi).join("");
+        }).join("") + "</div>" +
+        '<div class="row-btns"><button type="button" class="btn" data-v="0">Peruuta</button><button type="button" class="btn btn-primary" data-v="1">Tallenna</button></div>',
+        (el, close) => {
+          el.querySelectorAll("[data-r]").forEach((b) => b.addEventListener("click", () => {
+            el.querySelectorAll("input[data-t]:not([disabled])").forEach((i) => { i.checked = b.dataset.r === "kaikki"; });
+          }));
+          el.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", async () => {
+            if (b.dataset.v !== "1") return close(false);
+            let pois = 0;
+            el.querySelectorAll("input[data-t]").forEach((i) => {
+              const t = Model.tila(i.dataset.t); if (!t) return;
+              const rajattu = t.merkinta && t.merkinta.tila === "rajattu";
+              if (!i.checked && !i.disabled) { if (!t.merkinta || rajattu) { t.merkinta = { tila: "rajattu", syy: "Ei kuulu tutkimukseen", aika: Date.now() }; pois++; } }
+              else if (rajattu) t.merkinta = null;
+            });
+            await Model.saveKohde();
+            close(true);
+            toast(pois ? pois + (pois === 1 ? " tila rajattu pois tutkimuksesta" : " tilaa rajattu pois tutkimuksesta") : "Kaikki tilat kuuluvat tutkimukseen");
+            App.render();
+          }));
+        },
+        { onClose: (v) => resolve(v === true) });
+    });
+  }
+
+  window.Plan = { rajaus, merkitse, merkinnatSvg, MW, tilaPisteessa, sisalla, view, locationSheet, kysyTila, luoTila, asetaPohja, detectRooms, searchRooms, recentRooms, roomActions, pinsHtml, detectRooms, reviewRooms, confirmRoom };
 })();

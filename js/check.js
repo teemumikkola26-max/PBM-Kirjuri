@@ -118,9 +118,9 @@
     const k = S.kohde;
     const list = puutteet();
     await Model.ensureUrls(list.filter((x) => x.tyyppi === "havainto").map((x) => { const h = Model.havainto(x.id); return h && h.kuvat[0]; }).filter(Boolean));
-    const cnt = { tarkastettu: 0, poikkeama: 0, ei_paasya: 0, ei_tutkittu: 0 };
+    const cnt = { tarkastettu: 0, poikkeama: 0, ei_paasya: 0, rajattu: 0, ei_tutkittu: 0 };
     k.tilat.forEach((t) => { cnt[Model.tilaStatus(t)]++; });
-    const rajattu = cnt.ei_paasya + k.suunnitelma.filter((p) => p.pois).length;
+    const rajattu = cnt.ei_paasya + cnt.rajattu + k.suunnitelma.filter((p) => p.pois).length;
     const tile = (n, l, cls) => '<div class="ct ' + cls + '"><b>' + n + "</b><span>" + l + "</span></div>";
 
     // Ryhmät kortteina; pitkät ryhmät (esim. 20 tilaa) taitettuina yhteenvedoksi
@@ -138,7 +138,8 @@
       if (!items.length) return;
       const auki = items.length <= 3 && t !== "tila" || (t === "tila" && items.length <= 2);
       body += '<details class="card vocab ct-ryhma"' + (auki ? " open" : "") + '><summary class="card-h"><h2>' + esc(title) + '</h2><span class="meta">' + esc(sel(items.length)) + "</span></summary><div class=\"card-b\">";
-      if (t === "tila" && items.length > 1) body += '<button class="btn btn-sm btn-block" data-a="eipAll" style="margin-bottom:10px">Merkitse kaikki ' + items.length + " tilaa: ei pääsyä + yhteinen syy</button>";
+      if (t === "tila" && items.length > 1) body += '<button class="btn btn-sm btn-block" data-a="rajAll" style="margin-bottom:6px">Kaikki ' + items.length + " tilaa: ei kuulu tutkimukseen</button>" +
+        '<button class="btn btn-sm btn-block" data-a="eipAll" style="margin-bottom:10px">Kaikki ' + items.length + " tilaa: ei pääsyä + yhteinen syy</button>";
       items.forEach((x) => {
         const hv = t === "havainto" ? Model.havainto(x.id) : null;
         const needTulos = false;   // K3.6: tulosvalinta poistettu
@@ -148,7 +149,7 @@
           (needTulos ? '<button class="btn btn-sm" data-a="qtulos" data-v="poikkeama" data-id="' + x.id + '">Poikkeama</button><button class="btn btn-sm" data-a="qtulos" data-v="ok" data-id="' + x.id + '">Ei huomautettavaa</button>' : "") +
           '<button class="btn btn-sm btn-dark" data-a="do" data-t="' + t + '" data-id="' + x.id + '">' + esc(x.toimintoTeksti) + "</button>" +
           (t === "kohta" ? '<button class="btn btn-sm" data-a="pois" data-id="' + x.id + '">Jätä pois + syy</button>' : "") +
-          (t === "tila" ? '<button class="btn btn-sm" data-a="eip" data-id="' + x.id + '">Ei pääsyä + syy</button>' : "") +
+          (t === "tila" ? '<button class="btn btn-sm" data-a="raj" data-id="' + x.id + '">Ei kuulu tutkimukseen</button><button class="btn btn-sm" data-a="eip" data-id="' + x.id + '">Ei pääsyä + syy</button>' : "") +
           (t === "akk" ? '<button class="btn btn-sm btn-primary" data-a="akkLoput">Merkitse loput kunnossa</button>' : "") +
           "</div></div>";
       });
@@ -193,6 +194,14 @@
         const syy = await promptSheet({ title: "Miksi kohta jätetään pois?", label: "Syy (näkyy raportissa rajauksena)", required: true, multiline: true });
         if (syy == null) return;
         Model.kohta(id).pois = { syy, aika: Date.now() };
+        await Model.saveKohde(); App.render();
+      } else if (a === "raj") {
+        Model.tila(id).merkinta = { tila: "rajattu", syy: "Ei kuulu tutkimukseen", aika: Date.now() };
+        await Model.saveKohde(); App.render();
+      } else if (a === "rajAll") {
+        const ids = list.filter((x) => x.tyyppi === "tila").map((x) => x.id);
+        if (!(await confirmSheet({ title: "Rajataanko " + ids.length + " tilaa pois?", text: "Tilat merkitään: ei kuulu tutkimukseen. Raportissa ne näkyvät rajauksena. Merkinnän voi poistaa tilan valikosta tai Tutkimuksen rajaus -näkymästä.", ok: "Rajaa pois" }))) return;
+        ids.forEach((tid) => { const tt = Model.tila(tid); if (tt) tt.merkinta = { tila: "rajattu", syy: "Ei kuulu tutkimukseen", aika: Date.now() }; });
         await Model.saveKohde(); App.render();
       } else if (a === "eip") {
         const syy = await promptSheet({ title: "Miksi tilaan ei päässyt?", label: "Syy (näkyy raportissa rajauksena)", required: true });

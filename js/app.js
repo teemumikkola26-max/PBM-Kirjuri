@@ -137,6 +137,7 @@
       if (obs.some((h) => h.tulos === "poikkeama")) return "poikkeama";
       if (obs.length || (t.merkinta && t.merkinta.tila === "tarkastettu")) return "tarkastettu";
       if (t.merkinta && t.merkinta.tila === "ei_paasya") return "ei_paasya";
+      if (t.merkinta && t.merkinta.tila === "rajattu") return "rajattu";   // tutkimuksen rajaus (K3.10)
       return "ei_tutkittu";
     },
 
@@ -276,7 +277,7 @@
   }
 
   /* ---------------- Näkymä: kohteet ---------------- */
-  async function viewHome() {
+  async function viewHome(seq) {
     S.kohde = null;
     if (window.Paikannus) Paikannus.pysayta();
     Model.resetUrls();
@@ -297,6 +298,8 @@
     if (!omat.length) { omat.push(...muut); muut.length = 0; }
     const haku = kohteet.length > 6 ? '<label class="field" style="margin:0 0 10px"><input type="search" data-haku-input placeholder="Hae kohdetta nimellä, osoitteella tai numerolla"></label>' : "";
     const rows = omat.join(""), muutRows = muut.join("");
+    // Nopeassa siirtymässä uudempi näkymä on jo piirretty: vanha etusivu ei saa peittää sitä
+    if (seq && seq !== renderSeq) return;
     // Etusivu = Omat kohteet (K3.3). Tili, tietosuoja ja työkalut ovat Asetuksissa (rattaan takana ja sivun lopussa).
     app().innerHTML = topbar({ title: "Omat kohteet", sub: "Kirjuri", right: '<a class="tb-asetus" href="#/asetukset" aria-label="Asetukset">' + icon("gear") + "</a>" }) +
       '<main class="view no-nav">' +
@@ -391,6 +394,8 @@
       (kaPlan ? "" : lisaRivi("#/k/" + k.id + "/kuntoarvio", "list", "Kuntoarvio", "Rakennusosat, kuntoluokat ja käyttöiät")) +
       (k.suunnitelma.some((p) => M.menetelma(p.menetelma).akk) ? "" : lisaRivi("#/k/" + k.id + "/akk", "list", "Asuntokaupan kuntotarkastus", window.AKK && k.akk ? (() => { const e = AKK.edistyminen(); return e.n + " / " + e.all + " osiota käyty"; })() : "Osiot, poikkeamat ja rajaukset")) +
       lisaRivi("#/k/" + k.id + "/suunnitelma", "edit", "Muokkaa suunnitelmaa", "") +
+      (k.tilat.length ? '<button class="row" data-act="rajaus" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit">' + icon("check") + '<div class="grow"><div class="t">Tutkimuksen rajaus</div><div class="s">' +
+        esc((() => { const n = k.tilat.filter((t) => Model.tilaStatus(t) === "rajattu").length; return n ? (k.tilat.length - n) + " / " + k.tilat.length + " tilaa tutkimuksessa" : "Valitse tutkittavat tilat"; })()) + "</div></div>" + icon("back", "flip") + "</button>" : "") +
       lisaRivi("#/k/" + k.id + "/lahtotiedot", "download", "Lähtötiedot", docs ? docs + " tiedostoa" : "Clauden paketti, tarjous, pohjakuvat, asiakirjat");
   }
 
@@ -808,6 +813,7 @@
     kohtaMenu(el) { App.kohtaActions(Model.kohta(el.dataset.id)); },
     uKohta(el) { S.uAuki = S.uAuki === el.dataset.id ? null : el.dataset.id; renderPaikallaan(); },
     uKerros(el) { S.uKerros = el.dataset.id; renderPaikallaan(); },
+    async rajaus() { await Plan.rajaus(); },
     async uPdf() { const e = Model.kerros(S.uKerros); if (e && window.PohjaPdf) await PohjaPdf.lataa(e); },
     async export() { await Export.run(false); },
     async deleteKohde() {
@@ -906,7 +912,7 @@
         if (parts[1]) await Editor.viewMethod(decodeURIComponent(parts[1])); else await Editor.viewList();
         return;
       }
-      if (parts[0] !== "k" || !parts[1]) { await viewHome(); return; }
+      if (parts[0] !== "k" || !parts[1]) { await viewHome(seq); return; }
       const ok = await loadKohde(parts[1]);
       if (seq !== renderSeq) return;
       if (!ok) { location.hash = "#/"; return; }

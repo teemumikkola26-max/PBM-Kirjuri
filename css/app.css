@@ -1092,3 +1092,8 @@ a.row.u-kal,a.row.u-lt{background:var(--raised);border:1px solid var(--line);bor
 /* ---- K3.9: Mittalaite-tila kamerassa ---- */
 .cam.mode-laite .cp-need,.cam.mode-laite .cp-ehd,.cam.mode-laite .cp-meta,.cam.mode-laite .cp-muista{display:none!important}
 .cam .cam-mode button{white-space:nowrap;padding:6px 11px}
+
+/* K3.10: tutkimuksen rajaus */
+.raj-lista{max-height:52vh;overflow:auto;margin:0 0 12px}
+.raj-rivi{display:flex;align-items:center;gap:10px;min-height:40px;padding:4px 2px;border-bottom:1px solid var(--line,#e6e1d6)}
+.raj-rivi input{width:20px;height:20px;flex:none}

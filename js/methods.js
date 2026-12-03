@@ -295,6 +295,7 @@
     tarkastettu: { l: "Tarkastettu", cls: "st-ok" },
     poikkeama: { l: "Poikkeama", cls: "st-note" },
     ei_paasya: { l: "Ei pääsyä", cls: "st-skip" },
+    rajattu: { l: "Ei kuulu tutkimukseen", cls: "st-skip" },
     ei_tutkittu: { l: "Ei tutkittu", cls: "st-none" }
   };
 

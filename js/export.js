@@ -63,7 +63,7 @@
     // tilat
     S.kohde.tilat.filter((t) => t.kerrosId === kerros.id && t.pos).forEach((t) => {
       const st = Model.tilaStatus(t);
-      const col = { tarkastettu: ["#e6f0ea", "#2f6f4e"], poikkeama: ["#f7e9dc", "#a15a1e"], ei_paasya: ["#eeece5", "#7a7566"], ei_tutkittu: ["#ffffff", "#8c8676"] }[st];
+      const col = { tarkastettu: ["#e6f0ea", "#2f6f4e"], poikkeama: ["#f7e9dc", "#a15a1e"], ei_paasya: ["#eeece5", "#7a7566"], rajattu: ["#eeece5", "#7a7566"], ei_tutkittu: ["#ffffff", "#8c8676"] }[st];
       const label = (t.tunnus || t.nimi) + " · " + M.TILASTATUS[st].l;
       g.font = "600 " + Math.round(r * 0.95) + "px sans-serif";
       const w = g.measureText(label).width + r;
@@ -256,7 +256,7 @@
     if (j.tilat.length) {
       L.push("## Tilat ja tutkimuksen kattavuus");
       L.push("");
-      j.tilat.forEach((t) => L.push("- " + [t.kerros, [t.tunnus, t.nimi].filter(Boolean).join(" ")].filter(Boolean).join(" / ") + ": " + t.tila + (t.syy ? " (syy: " + t.syy + ")" : "") + (t.nimi_vahvistettu ? "" : " (nimi luettu pohjakuvasta, vahvistamatta)")));
+      j.tilat.forEach((t) => L.push("- " + [t.kerros, [t.tunnus, t.nimi].filter(Boolean).join(" ")].filter(Boolean).join(" / ") + ": " + t.tila + (t.syy && t.syy !== t.tila ? " (syy: " + t.syy + ")" : "") + (t.nimi_vahvistettu ? "" : " (nimi luettu pohjakuvasta, vahvistamatta)")));
       L.push("");
     }
     L.push("## Havainnot");
@@ -404,9 +404,9 @@
     "2. Erota raportissa toisistaan havainto, mittaustulos, tulkinta ja suositus.\n" +
     "   \"Havainto (tutkijan sanelu)\" on havainto. \"Tutkijan alustava tulkinta\" on\n" +
     "   tutkijan oma arvio, ja se esitetään tulkintana, ei havaintona.\n" +
-    "3. Tilat, joiden tila on \"Ei tutkittu\" tai \"Ei pääsyä\", ja pois jätetyt\n" +
-    "   suunnitelman kohdat kirjataan raporttiin rajauksina syineen. Niistä ei\n" +
-    "   esitetä kuntoa koskevia päätelmiä.\n" +
+    "3. Tilat, joiden tila on \"Ei tutkittu\", \"Ei pääsyä\" tai \"Ei kuulu\n" +
+    "   tutkimukseen\", ja pois jätetyt suunnitelman kohdat kirjataan raporttiin\n" +
+    "   rajauksina syineen. Niistä ei esitetä kuntoa koskevia päätelmiä.\n" +
     "4. Jos jokin tieto puuttuu, se merkitään puuttuvaksi. Puuttuvaa tietoa ei\n" +
     "   täydennetä oletuksilla. Sen, minkä havaintotekstistä tai kuvista voi\n" +
     "   päätellä, saa täydentää ehdotuksena (merkitään tarkistettavaksi). \"Ei\n" +

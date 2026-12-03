@@ -26,7 +26,13 @@ K3.9 kuvista oppiminen (ajetaan vain puhelimessa, ei verkkoyhteyksiä):
 tfjs/tf.min.js                   @tensorflow/tfjs 4.22.0 (dist/tf.min.js), Apache-2.0, npm-tarkistussumma vahvistettu.
                                  Ei eval- eikä new Function -kutsuja. fetch vain mallitiedostoille omasta osoitteesta (CSP: connect-src 'self').
 kuvamalli/centernet.json, .bin   @vladmandic/human-models 3.0.4 (models/centernet.*), MIT. Alkuperä: MobileNetV3-CenterNet
-                                 (github.com/610265158/mobilenetv3_centernet) [LISENSSI TARKISTETTAVA]. Pelkkää dataa (verkon rakenne ja painot).
+                                 (github.com/610265158/mobilenetv3_centernet). Pelkkää dataa (verkon rakenne ja painot).
+                                 Lisenssi tarkistettu 3.12.2026: human-models-paketin LICENSE on MIT,
+                                 Copyright (c) 2021 Vladimir Mandic. Alkuperäiselle MobileNetV3-CenterNet-
+                                 repositoriolle ei ole ilmoitettu vakiolisenssiä (kandi.openweaver.com: "No License").
+                                 Painot jaetaan human-models-paketissa MIT-lisenssillä. Yrityksen sisäiseen käyttöön
+                                 riski on pieni; ennen jakelua yrityksen ulkopuolelle varmistettava tai vaihdettava
+                                 piirreverkko lisenssiltään selvään (esim. MobileNetV3, Apache-2.0).
                                  Muutos: syötteen koko 512x512 -> vapaa (Placeholder-muoto -1), jotta kuva voidaan ajaa 224x224-koossa.
                                  Alkuperäisen centernet.json sha256 bfb942eaacc5becf738d536663bc4580a0ae9e560722306e6d4dd7fe4a09de05
 40d732a126ce7af4f3e616ff0f0f49f8faa912ef898e64e7c51312fefdbb86f2  tfjs/tf.min.js
@@ -36,3 +42,13 @@ kuvamalli/centernet.json, .bin   @vladmandic/human-models 3.0.4 (models/centerne
   (korvattu globalThis-sijoituksella). Muuta ei muutettu.
 53352fc0d83dd9366cd84cb448eee97599e27ee7e10b78cbf1578cc1c129d67f  kuvamalli/centernet.json
 1b635a15009071f506f9f2b3519b31c072c534888989f30d269ffd44734ef7ef  kuvamalli/centernet.bin
+
+K3.10 (3.12.2026)
+03928519f5d23dc7cc0276b0ad633c838bdc04182d14937efc4635fcd906df32  kuvamalli/pohja.json
+  Kirjurin oma kuvaluokittelija (logistinen regressio, 15 luokkaa × 2448 painokerrointa + vakiot).
+  Opetettu 221 PBM:n kenttäkuvalla (tutkijan toimittamat, käyttöön hyväksytty 3.12.2026).
+  Tiedosto sisältää painokertoimet ja luokkien keskipisteet (luokan kuvien keskimääräinen suunta, 8-bittinen):
+  ei kuvia eikä yksittäisten kuvien tunnuslukuja. Keskipisteportti 0,58 hylkää kuvat, jotka eivät muistuta
+  mitään luokkaa (testissä kameran testikuva, näyttökuvat, tyhjät pinnat: kaikki hylätty).
+  Tarkkuus uudessa kohteessa (kuvat samalta päivältä jätetty vertailusta): 63 % paras arvaus,
+  varmuus >= 0,8 ja portti: kysyy noin 35 %:sta kuvista, noin 85 % oikein.

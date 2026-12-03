@@ -223,6 +223,15 @@
       const el = $("[data-ehd]"); if (!el) return;
       const eh = mode === "hav" && window.Auto && Auto.ehdotus ? Auto.ehdotus(h) : [];
       const laite = mode === "hav" && laiteVihje.has(h.id) && (!h.menetelma || Auto.oletusMenetelma(h));
+      const lv = mode === "hav" && lisaVihje.get(h.id);
+      if (lv && h.kuvat.includes(lv.kuva) && lisaRooli(h, lv.id)) {
+        const r = lisaRooli(h, lv.id);
+        const teksti = r.tyyppi === "kentta" ? M.kentat(h).find((f) => f.k === r.k).l + " mittarista?" : M.menetelma(lv.id).nimi + " tähän kirjaukseen?";
+        el.classList.remove("hidden");
+        el.innerHTML = '<span class="ehd-k">Kuva ' + (h.kuvat.indexOf(lv.kuva) + 1) + ":</span>" +
+          '<button class="ehd-b eka" data-c="lisa">' + esc(teksti) + '</button><button class="ehd-muu" data-c="lisapois">Ei</button>';
+        return;
+      }
       const n = eh.length + (laite ? 1 : 0);
       el.classList.toggle("hidden", !n);
       el.innerHTML = n ? '<span class="ehd-k">Onko tämä</span>' + (laite ? '<button class="ehd-b eka" data-c="laite">Mittalaite?</button>' : "") +
@@ -331,7 +340,8 @@
         const kom = Komennot.tulkitse(text);
         if (kom.kumoa) { kumoaKuva(); return; }
         if (kom.yleiskuva) { setMode("yk"); return; }
-        if (kom.teksti) {
+        if (kom.teksti && lukemaLapselle(kom.teksti)) { /* K3.10: lukema meni juuri lisättyyn mittaukseen */ }
+        else if (kom.teksti) {
           // Menetelmä sanelun alussa on komento: vaihtaa menetelmän (myös, jos tunnistus tekstistä on pois)
           const cmd = !arvioTila() || !(h.menetelma && h.menetelma !== "aisti") ? Komennot.menetelma(kom.teksti) : null;
           if (cmd && cmd !== h.menetelma) {
@@ -383,7 +393,7 @@
       paintThumbs();
       roomFromPhoto(h, blob);
       nayttoVihje(kohdeH, blob);
-      kuvaVihje(kohdeH, blob);
+      kuvaVihje(kohdeH, blob, id);
       toast("Kuva " + h.kuvat.length + " tallennettu", 2500, { label: "Kumoa", fn: () => kumoaKuva(id, kohdeH) });
     }
     /* K3.8: jos menetelmää ei vielä tiedetä, kuvasta etsitään mittarin näyttö taustalla. Löydetyt lukemat ovat
@@ -397,21 +407,116 @@
         if (v && !x.menetelma) { Auto.asetaNaytto(x, v); await Auto.apply(x); if (x === h && alive) { paintMethods(); paintStatus(); } }
       } catch (e) { /* vihje ei ole pakollinen */ } finally { nayttoKesken = false; }
     }
-    /* K3.9: kuvista opittu. Uutta kuvaa verrataan tässä puhelimessa aiemmin vahvistettujen kirjausten kuviin.
-       Samankaltainen ehdotetaan kysymyksenä (menetelmä tai Mittalaite-tila); kuva ei yksin aseta mitään. */
+    /* K3.9–K3.10: menetelmä kuvasta. Ensimmäinen kuva: "Onko tämä Rakenneavaus?" (tai Mittalaite).
+       Myöhempi kuva samaan kirjaukseen: mittari tai näyte ehdotetaan tämän kirjauksen mittaukseksi
+       ("Puun kosteus tähän avaukseen?"). Napautus tekee alikirjauksen (samassa kohdassa) tai täyttää
+       kentän (esim. merkkiainekokeen painesuhde). Kuva ei yksin aseta mitään. */
     const laiteVihje = new Set();
-    let kuvaKesken = false;
-    async function kuvaVihje(x, blob) {
-      if (kuvaKesken || mode !== "hav" || !window.Kuvatunnistus || !Kuvatunnistus.valmiina()) return;
-      if (x.menetelma && !Auto.oletusMenetelma(x)) return;
-      kuvaKesken = true;
+    const lisaVihje = new Map();   // h.id -> { id: menetelmä, kuva, p }
+    const ALIKSI = ["puukosteus", "pintakosteus", "hetkkost", "sisailma", "nayte", "pid", "paine"];
+    function lisaRooli(x, id) {
+      if (!x || !x.menetelma || id === x.menetelma) return null;
+      if (id === "paine" && M.kentat(x).some((f) => f.k === "paine")) return { tyyppi: "kentta", k: "paine" };
+      if (ALIKSI.includes(id) && M.MENETELMAT.some((m) => m.id === id && !m.piilotettu)) return { tyyppi: "ali" };
+      return null;
+    }
+    async function kuvaVihje(x, blob, kuvaId) {
+      if (mode !== "hav" || !window.Kuvatunnistus || !Kuvatunnistus.valmiina()) return;
+      // Vaihe: "menetelma" (ensimmäinen kuva tai menetelmä vielä oletus: aistinvarainen) tai "lisa" (myöhempi kuva
+      // kirjaukseen, jonka menetelmä on jo tiedossa: sanottu, valittu, suunnitelmasta tai edellisestä kirjauksesta)
+      const vaihe = () => {
+        const i = x.kuvat.indexOf(kuvaId), olet = !x.menetelma || Auto.oletusMenetelma(x);
+        return olet && (i === 0 || !x.menetelma || x.menetelma === "aisti") ? "menetelma" : i >= 1 ? "lisa" : null;
+      };
+      if (!vaihe()) return;
       try {
         const [e] = await Kuvatunnistus.ehdota(blob);
-        if (!e || (x.menetelma && !Auto.oletusMenetelma(x))) return;
-        if (e.id === "seuranta") laiteVihje.add(x.id);
-        else { Auto.asetaKuva(x, e); await Auto.apply(x); }
-        if (x === h && alive) { paintMethods(); paintStatus(); }
-      } catch (e) { /* vihje ei ole pakollinen */ } finally { kuvaKesken = false; }
+        if (!e || !M.MENETELMAT.some((m) => m.id === e.id && !m.piilotettu) && e.id !== "seuranta") return;
+        if (vaihe() === "menetelma") {
+          if (e.id === "seuranta") laiteVihje.add(x.id);
+          else { Auto.asetaKuva(x, e); await Auto.apply(x); }
+        } else if (vaihe() === "lisa" && lisaRooli(x, e.id)) {
+          lisaVihje.set(x.id, { id: e.id, kuva: kuvaId, p: e.p });
+        } else return;
+        if (x === h && alive) { paintMethods(); paintStatus(); paintEhd(); }
+      } catch (err) { /* vihje ei ole pakollinen */ }
+    }
+    /* Lukemat heti (numeronäppäimistö), "Myöhemmin" jättää ne Täydennä tiedot -kohtaan */
+    function arvoSheet(x, kentat, otsikko) {
+      if (!kentat.length) return Promise.resolve(null);
+      return new Promise((resolve) => {
+        UI.sheet("<h3>" + esc(otsikko) + "</h3>" + kentat.map((f) =>
+          '<label class="field"><span>' + esc(f.l) + (f.u ? " (" + esc(f.u) + ")" : "") + "</span>" +
+          (f.t === "select" ? '<select data-k="' + esc(f.k) + '"><option value=""></option>' + (f.o || []).map((o) => '<option>' + esc(o) + "</option>").join("") + "</select>"
+            : '<input data-k="' + esc(f.k) + '" ' + (f.t === "num" ? 'inputmode="decimal"' : 'type="text"') + ' value="' + esc(x.kentat[f.k] || "") + '">') + "</label>").join("") +
+          '<div class="row-btns"><button type="button" class="btn" data-v="0">Myöhemmin</button><button type="button" class="btn btn-primary" data-v="1">Tallenna</button></div>',
+          (el, close) => {
+            const eka = el.querySelector("input,select"); if (eka) setTimeout(() => eka.focus(), 50);
+            el.querySelectorAll("[data-v]").forEach((b) => b.addEventListener("click", () => {
+              if (b.dataset.v !== "1") return close(null);
+              const v = {}; el.querySelectorAll("[data-k]").forEach((i) => { if (i.value.trim()) v[i.dataset.k] = i.value.trim(); });
+              close(v);
+            }));
+          },
+          { onClose: (v) => resolve(v && typeof v === "object" ? v : null) });
+      });
+    }
+    /* K3.10: mittarikuvan jälkeen saneltu lukema ("26 painoprosenttia", "pintakosteus 92 vertailu 18") kuuluu juuri
+       lisätylle mittaukselle, ei pääkirjaukselle. Ohjataan, kun lukema täyttää mittauksen puuttuvan pakollisen kentän
+       eikä sanelu nimeä toista menetelmää. */
+    let viimeLapsi = null;   // { id, aika }
+    function lukemaLapselle(teksti) {
+      if (!viimeLapsi || Date.now() - viimeLapsi.aika > 5 * 60 * 1000 || !window.FieldFill) return false;
+      const c = Model.havainto(viimeLapsi.id);
+      if (!c || c.emo !== h.id) return false;
+      const puuttuu = M.kentat(c).filter((f) => f.req && f.t === "num" && (c.kentat[f.k] == null || c.kentat[f.k] === ""));
+      if (!puuttuu.length) return false;
+      const am = Auto._detect && Auto._detect.arvioMenetelma ? Auto._detect.arvioMenetelma(teksti, {}) : null;
+      const nimetty = am && am.varma ? am.id : null;
+      if (nimetty && nimetty !== c.menetelma) return false;
+      const koe = JSON.parse(JSON.stringify(c)); koe.sanelu = teksti; koe.auto = {};
+      FieldFill.apply(koe);
+      if (!puuttuu.some((f) => koe.kentat[f.k] != null && koe.kentat[f.k] !== "")) return false;
+      c.sanelu = DictButton.appendText(c.sanelu || "", teksti);
+      FieldFill.apply(c); M.laske(c);
+      Model.saveHavainto(c).catch(() => {});
+      const arvot = puuttuu.filter((f) => c.kentat[f.k] != null && c.kentat[f.k] !== "").map((f) => f.l + " " + c.kentat[f.k] + (f.u ? " " + f.u : ""));
+      toast(arvot.join(", ") + " → " + nro(c) + " " + M.menetelma(c.menetelma).nimi, 4000);
+      return true;
+    }
+    async function lisaaRooli() {
+      const v = lisaVihje.get(h.id); lisaVihje.delete(h.id);
+      const emo = h, r = v && lisaRooli(emo, v.id);
+      if (!r) { paintEhd(); return; }
+      if (r.tyyppi === "kentta") {
+        const f = M.kentat(emo).find((x) => x.k === r.k);
+        const a = await arvoSheet(emo, [f], f.l + " mittarista");
+        if (a && a[r.k] != null) { emo.kentat[r.k] = a[r.k]; if (emo.auto) delete emo.auto[r.k]; await saveNow(); paintStatus(); }
+        paintEhd();
+        return;
+      }
+      const i = emo.kuvat.indexOf(v.kuva);
+      if (i < 0) { paintEhd(); return; }
+      emo.kuvat.splice(i, 1);
+      const c = Model.newHavainto(k, { menetelma: v.id });
+      c.emo = emo.id; c.sijainti = JSON.parse(JSON.stringify(emo.sijainti));
+      if (emo.kaOsa) c.kaOsa = emo.kaOsa;
+      if (v.id === "nayte" && emo.menetelma === "avaus" && emo.kentat.tunnus) c.kentat.avaus = emo.kentat.tunnus;
+      c.kuvat = [v.kuva];
+      applyMemory(c);
+      if (Auto.autoKohta) Auto.autoKohta(c);
+      if (Auto.autoTunnus) Auto.autoTunnus(c);
+      try { const rec = await DB.get("tiedostot", v.kuva); if (rec) { rec.havaintoId = c.id; await DB.put("tiedostot", rec); } } catch (e) { /* ohita */ }
+      await Model.saveHavainto(c);
+      await saveNow();
+      paintThumbs(); paintStatus(); paintEhd();
+      if (window.Kuvatunnistus) Kuvatunnistus.opi(v.id, v.kuva).catch(() => {});
+      const nimi = M.menetelma(v.id).nimi;
+      const kentat = v.id === "nayte" ? [] : M.kentat(c).filter((f) => f.req && ["num", "text", "select"].includes(f.t) && !c.kentat[f.k]).slice(0, 4);
+      const a = await arvoSheet(c, kentat, nimi + " " + nro(c));
+      if (a) { Object.assign(c.kentat, a); M.laske(c); await Model.saveHavainto(c); }
+      viimeLapsi = { id: c.id, aika: Date.now() };
+      toast(nro(c) + " " + nimi + " lisätty kirjaukseen " + nro(emo), 4000, { label: "Avaa", fn: () => { location.hash = "#/k/" + k.id + "/h/" + c.id; } });
     }
     /* Viimeisin (tai annettu) kuva pois: Kumoa-painike tai sanelu "kumoa" */
     async function kumoaKuva(id, x) {
@@ -624,6 +729,8 @@
       }
       else if (c === "card" || c === "need") finish(true);
       else if (c === "laite") { laiteVihje.delete(h.id); setMode("laite"); }
+      else if (c === "lisa") lisaaRooli();
+      else if (c === "lisapois") { lisaVihje.delete(h.id); paintEhd(); }
       else if (c === "ehd") { selectMethod(b.dataset.em, true); paintMethods(); paintStatus(); if (saved) persist(); }
       else if (c === "close") finish(false);
       else if (c === "valmis") valmis();
