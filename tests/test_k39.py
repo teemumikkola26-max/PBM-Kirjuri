@@ -46,6 +46,7 @@ async def main():
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, service_workers="block", permissions=["camera"])
         await ctx.add_init_script("try{if(!sessionStorage.getItem('x')){localStorage.clear();localStorage.setItem('ks.ohje.kuvaus','1');localStorage.setItem('ks_tutkija','Testi Tutkija');localStorage.setItem('ks.kirjauksia','9');sessionStorage.setItem('x','1')}}catch(e){}")
         pyynnot = []
+        await ctx.route("**/lib/kuvamalli/pohja.json", lambda r: r.abort())   # K3.10: tämä testi koskee puhelimen omaa oppimista (pohja: test_k310)
         ctx.on("request", lambda r: pyynnot.append(r.url))
         pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(U); await pg.wait_for_timeout(900)
@@ -61,7 +62,7 @@ async def main():
           const L = Object.keys(v); for (let a = 0; a < 3; a++) for (let b = a + 1; b < 3; b++) for (const x of v[L[a]]) for (const y of v[L[b]]) eri = Math.max(eri, kos(x, y));
           return { n: v.avaus[0].length, sama, eri, tausta: tf.getBackend() };
         }""")
-        check("kuvaaja 720 lukua (MobileNetV3)", r["n"] == 720, r)
+        check("kuvaaja 2448 lukua (MobileNetV3, viisi kerrosta, K3.10)", r["n"] == 2448, r)
         check("samanlajiset kuvat lähempänä kuin eri lajit", r["sama"] > r["eri"], "sama min %.2f, eri max %.2f, %s, %.1f s" % (r["sama"], r["eri"], r["tausta"], time.time() - t0))
         ulkoiset = [u for u in pyynnot if not u.startswith(f"http://localhost:{P}/") and not u.startswith("data:") and not u.startswith("blob:")]
         check("ei yhtään ulkoista verkkopyyntöä (malli ja kirjasto omasta osoitteesta)", not ulkoiset, ulkoiset[:3])
@@ -80,7 +81,7 @@ async def main():
         check("uusi avauskuva: Rakenneavaus", [x["id"] for x in r["avaus"]] == ["avaus"], r["avaus"])
         check("uusi loggerikuva: mittalaite (seuranta)", [x["id"] for x in r["laite"]] == ["seuranta"], r["laite"])
         check("yleiskuva ei ehdota mitään (aistinvarainen on jo oletus)", r["yleis"] == [], r["yleis"])
-        check("tallennus pieni (8-bittiset kuvaajat, ei kuvia)", r["koko"] < 9 * 1300, r["koko"])
+        check("tallennus pieni (8-bittiset kuvaajat, ei kuvia)", r["koko"] < 9 * 2100, r["koko"])
         # Aistinvaraista ei koskaan ehdoteta kuvasta (Kuvatunnistus voi palauttaa sen, mutta kamera ei kysy sitä)
 
         # ---------- 3) Kamera: kuva kysyy menetelmää ja Mittalaite-tilaa ----------
