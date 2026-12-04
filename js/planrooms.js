@@ -84,7 +84,11 @@
     }
     return m;
   }
-  function saveModel(m) { try { localStorage.setItem(LEARN_KEY, JSON.stringify(m)); } catch (e) { /* täynnä */ } }
+  function saveModel(m, k) {
+    try { localStorage.setItem(LEARN_KEY, JSON.stringify(m)); } catch (e) { /* täynnä */ }
+    // K3.12: yhteiset opit: tämän tutkijan kertymä lyhenteelle (sama lyhenne korvaa aiemman)
+    if (k && m.sanat[k] && window.Opit) Opit.lisaa("tila", k, { k, nimi: m.sanat[k].nimi || "", ok: m.sanat[k].ok || 0, ei: m.sanat[k].ei || 0 }).catch(() => {});
+  }
   const keyOf = (token) => up(String(token || "").replace(/\s*\/\s*/g, "/")).replace(/^(\p{Lu}{1,5})\d{1,2}$/u, "$1");
   // Yksittäistä kirjainta (E, K, S) ei opita: sama kirjain on piirustuksissa myös kalusteissa ja viivoissa
   function entry(m, token) { const k = keyOf(token); if (!k || k.length > 12 || k.length < 2) return null; return (m.sanat[k] = m.sanat[k] || { nimi: "", ok: 0, ei: 0 }); }
@@ -92,30 +96,55 @@
     if (!token || !name) return;
     const m = model(), e = entry(m, token); if (!e) return;
     if (e.nimi && e.nimi !== name) { e.ok = 0; }
-    e.nimi = name; e.ok += 2; e.ei = Math.max(0, e.ei - 1); saveModel(m);
+    e.nimi = name; e.ok += 2; e.ei = Math.max(0, e.ei - 1); saveModel(m, keyOf(token));
   }
   function confirm(token, name) {      // tunnistus oli oikein
     if (!token || !name) return;
     const m = model(), e = entry(m, token); if (!e) return;
     if (!e.nimi) e.nimi = name;
     if (e.nimi === name) e.ok += 1;
-    saveModel(m);
+    saveModel(m, keyOf(token));
   }
   function reject(token) {              // ei tila (kaapin merkintä, mitta tms.)
     if (!token) return;
     const m = model(), e = entry(m, token); if (!e) return;
-    e.ei += 1; saveModel(m);
+    e.ei += 1; saveModel(m, keyOf(token));
   }
+  /* Omat + muiden opit (K3.12). Nimi: eniten vahvistettu. */
+  let learnedCache = { avain: "", out: null };
   function learned() {
+    const raw = (() => { try { return localStorage.getItem(LEARN_KEY) || ""; } catch (e) { return ""; } })();
+    const av = (window.Opit ? Opit.versio : 0) + ":" + raw;
+    if (learnedCache.avain === av && learnedCache.out) return learnedCache.out;
     const out = {}, m = model();
-    Object.keys(m.sanat).forEach((k) => { out[k] = m.sanat[k]; });
+    Object.keys(m.sanat).forEach((k) => { out[k] = Object.assign({}, m.sanat[k]); });
+    if (window.Opit && Opit.paalla()) Opit.muidenOpit("tila").forEach((r) => {
+      const d = r.data || {}; if (!d.k) return;
+      const a = out[d.k];
+      if (!a) { out[d.k] = { nimi: d.nimi || "", ok: d.ok || 0, ei: d.ei || 0 }; return; }
+      if (d.nimi && (!a.nimi || (d.nimi !== a.nimi && (d.ok || 0) > a.ok))) a.nimi = d.nimi;
+      if (!d.nimi || d.nimi === a.nimi) a.ok += d.ok || 0;
+      a.ei += d.ei || 0;
+    });
+    learnedCache = { avain: av, out };
     return out;
+  }
+  /* K3.12: ennen yhteisiä oppeja opitut tilalyhenteet jaetaan kerran */
+  async function jaaVanhat() {
+    if (!window.Opit || !Opit.paalla()) return 0;
+    const m = model(); let n = 0;
+    for (const k of Object.keys(m.sanat)) {
+      if (await Opit.oma("tila", k)) continue;
+      const e = m.sanat[k];
+      await Opit.lisaa("tila", k, { k, nimi: e.nimi || "", ok: e.ok || 0, ei: e.ei || 0 }); n++;
+    }
+    return n;
   }
   function stats() {
     const m = model(), v = Object.values(m.sanat);
     return { merkintoja: v.length, luotettuja: v.filter((e) => e.nimi && e.ok >= 3 && !e.ei).length, ohitettavia: v.filter((e) => e.ei >= 2 && e.ei > e.ok).length };
   }
-  function resetModel() { try { localStorage.removeItem(LEARN_KEY); localStorage.removeItem("ks_tilasanasto"); } catch (e) { /* ohita */ } }
+  function resetModel() { try { localStorage.removeItem(LEARN_KEY); localStorage.removeItem("ks_tilasanasto"); } catch (e) { /* ohita */ } if (window.Opit) Opit.poistaOmat("tila").catch(() => {}); }
   function exportModel() { return model(); }
   function importModel(x) {
     if (!x || !x.sanat) return;
@@ -1086,5 +1115,5 @@
     return best;
   }
 
-  window.PlanRooms = { detect, roomFromPhoto, interpret, pdfTokens, learn, confirm, reject, stats, resetModel, exportModel, importModel, keyOf, matchAbbr, ABBR, _ocrTokens: ocrTokens, _photoTokens: photoTokens, _textBoxes: textBoxes, _grayOf: grayOf, _rotGray: rotGray, _sheets: sheets };
+  window.PlanRooms = { detect, roomFromPhoto, interpret, pdfTokens, learn, confirm, reject, stats, jaaVanhat, resetModel, exportModel, importModel, keyOf, matchAbbr, ABBR, _ocrTokens: ocrTokens, _photoTokens: photoTokens, _textBoxes: textBoxes, _grayOf: grayOf, _rotGray: rotGray, _sheets: sheets };
 })();

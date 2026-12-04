@@ -88,13 +88,13 @@
           toast("Menetelmät tuotu"); App.render();
         } catch (err) { toast(err.message || "Tuonti epäonnistui", 4000); }
       } else if (a === "learnReset") {
-        if (!(await confirmSheet({ title: "Nollataanko oppiminen?", text: "Sovellus unohtaa, millainen sanelu kuuluu millekin menetelmälle. Avainsanoihin perustuva tunnistus toimii edelleen.", ok: "Nollaa", danger: true }))) return;
+        if (!(await confirmSheet({ title: "Nollataanko oppiminen?", text: "Sovellus unohtaa omat sanelusta opitut menetelmät, ja ne poistuvat myös tiimin yhteisistä opeista. Muiden opit ja avainsanoihin perustuva tunnistus toimivat edelleen.", ok: "Nollaa", danger: true }))) return;
         await Learn.reset(); toast("Oppiminen nollattu"); App.render();
       } else if (a === "kuvaReset") {
-        if (!(await confirmSheet({ title: "Tyhjennetäänkö kuvista opittu?", text: "Sovellus unohtaa, miltä menetelmien kuvat näyttävät. Kuvat ja kirjaukset säilyvät.", ok: "Tyhjennä", danger: true }))) return;
+        if (!(await confirmSheet({ title: "Tyhjennetäänkö omat kuvaopit?", text: "Omat kuvaopit poistuvat tästä puhelimesta ja tiimin yhteisistä opeista. Kuvat, kirjaukset, PBM:n pohja ja muiden opit säilyvät.", ok: "Tyhjennä", danger: true }))) return;
         Kuvatunnistus.tyhjenna(); toast("Kuvista opittu tyhjennetty"); App.render();
       } else if (a === "roomLearnReset") {
-        if (!(await confirmSheet({ title: "Nollataanko opitut tilalyhenteet?", text: "Sovellus unohtaa tarkistuksissa ja kentällä opitut tilalyhenteet. Sisäänrakennettu sanasto toimii edelleen.", ok: "Nollaa", danger: true }))) return;
+        if (!(await confirmSheet({ title: "Nollataanko opitut tilalyhenteet?", text: "Omat opitut tilalyhenteet poistuvat tästä puhelimesta ja tiimin yhteisistä opeista. Sisäänrakennettu sanasto ja muiden opit toimivat edelleen.", ok: "Nollaa", danger: true }))) return;
         PlanRooms.resetModel(); toast("Tilalyhenteet nollattu"); App.render();
       } else if (a === "reset") {
         if (!(await confirmSheet({ title: "Palautetaanko oletusmenetelmät?", text: "Oletusmenetelmien muutokset korvataan alkuperäisillä. Itse lisätyt menetelmät säilyvät.", ok: "Palauta oletukset", danger: true }))) return;
@@ -113,17 +113,19 @@
       (rows ? '<div style="font-size:14px;line-height:1.6;margin-bottom:10px">' + rows + "</div>" : "") +
       '<button class="btn btn-sm" data-a="learnReset">Nollaa oppiminen</button></div></section>' + kuvaLearnHtml() + roomLearnHtml();
   }
-  /* K3.9: kuvista opittu. Kuvaajat ovat vain tässä puhelimessa, eivät kulje viennissä. */
+  /* K3.9: kuvista opittu. K3.12: omat opit jaetaan tiimille, muiden opit näkyvät erikseen (Yhteiset opit). */
   function kuvaLearnHtml() {
     if (!window.Kuvatunnistus) return "";
     const m = Kuvatunnistus.maarat(), yht = Object.values(m).reduce((a, b) => a + b, 0);
+    const mu = Kuvatunnistus.muidenMaarat ? Kuvatunnistus.muidenMaarat() : {}, muYht = Object.values(mu).reduce((a, b) => a + b, 0);
     const rows = Object.entries(m).filter(([, n]) => n).sort((a, b) => b[1] - a[1])
       .map(([id, n]) => "<div>" + esc(id === "seuranta" ? "Mittalaite (olosuhdeseuranta)" : M.menetelma(id).nimi) + ": <b>" + n + "</b></div>").join("");
     const paalla = Kuvatunnistus.kaytossa();
     return '<section class="card" style="margin-top:16px"><div class="card-h"><h2>Kuvista oppiminen</h2><span class="meta">' + yht + " kuvaa</span></div><div class=\"card-b\">" +
-      '<p class="hint" style="margin:0 0 10px">Sovellus oppii valmiista kirjauksista, miltä kunkin menetelmän kuva näyttää (esim. rakenneavaus, mittalaite, mittarin näyttö), ja kysyy uuden kuvan kohdalla <i>Onko tämä …?</i>. Kuva ei yksin valitse menetelmää. Kuvista tallennetaan vain tunnusluvut tähän puhelimeen; kuvia ei kopioida, eivätkä tiedot kulje viennissä, pilvessä tai taidoissa. Mukana on PBM:n kenttäkuvilla opetettu pohja (avaus, mittarit, loggerit, näytteet), joten ehdotuksia tulee heti; omat esimerkit tarkentavat sitä. Myöhempi kuva samaan kirjaukseen ehdotetaan mittaukseksi, esim. <i>Puun kosteusmittaus tähän kirjaukseen?</i></p>' +
+      '<p class="hint" style="margin:0 0 10px">Sovellus oppii valmiista kirjauksista, miltä kunkin menetelmän kuva näyttää (esim. rakenneavaus, mittalaite, mittarin näyttö), ja kysyy uuden kuvan kohdalla <i>Onko tämä …?</i>. Kuva ei yksin valitse menetelmää. Kuvista tallennetaan vain tunnusluvut; kuvia ei kopioida. Kaikki opettavat samaa Kirjuria: omat opit jaetaan tiimille, ja muiden opit ovat käytössä tässäkin puhelimessa (Asetukset → Yhteiset opit). Mukana on PBM:n kenttäkuvilla opetettu pohja (avaus, mittarit, loggerit, näytteet), joten ehdotuksia tulee heti; omat esimerkit tarkentavat sitä. Myöhempi kuva samaan kirjaukseen ehdotetaan mittaukseksi, esim. <i>Puun kosteusmittaus tähän kirjaukseen?</i></p>' +
       (rows ? '<div style="font-size:14px;line-height:1.6;margin-bottom:10px">' + rows + "</div>" : "") +
-      (paalla ? "" : '<p class="hint" style="margin:0 0 10px">Pois käytöstä (Asetukset).</p>') + '<button class="btn btn-sm" data-a="kuvaReset"' + (yht ? "" : " disabled") + ">Tyhjennä kuvista opittu</button></div></section>";
+      (muYht ? '<p class="hint" style="margin:0 0 10px">Lisäksi tiimin muilta opettajilta ' + muYht + ' kuvaa. <a href="#/opit">Yhteiset opit</a></p>' : "") +
+      (paalla ? "" : '<p class="hint" style="margin:0 0 10px">Pois käytöstä (Asetukset).</p>') + '<button class="btn btn-sm" data-a="kuvaReset"' + (yht ? "" : " disabled") + ">Tyhjennä omat kuvaopit</button></div></section>";
   }
   function roomLearnHtml() {
     if (!window.PlanRooms) return "";

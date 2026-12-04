@@ -84,11 +84,60 @@
     add(h.menetelma, feats, w);
     h.opittu = { m: h.menetelma, f: feats, w };
     await save();
+    // K3.12: yhteiset opit. Piirteet ilman erisnimiä (nimet eivät kerro menetelmästä). Sama kirjaus korvaa aiemman.
+    if (window.Opit) {
+      const jf = jaettavat(h);
+      if (jf.length) Opit.lisaa("sana", h.id, { m: h.menetelma, f: jf, w, kohdeId: h.kohdeId || null, havaintoId: h.id, nro: h.nro || null }).catch(() => {});
+    }
+  }
+  /* Sanelun piirteet ilman erisnimiä: isolla alkukirjaimella kirjoitettu sana muualla kuin virkkeen alussa jää pois */
+  function jaettavat(h) {
+    let alku = true;
+    const txt = String(h.sanelu || "").split(/(\s+)/).map((w) => {
+      if (!w.trim()) return w;
+      const pois = !alku && /^\p{Lu}\p{Ll}/u.test(w);
+      alku = /[.!?:]$/.test(w);
+      return pois ? " " : w;
+    }).join("");
+    return features(Object.assign({}, h, { sanelu: txt }));
+  }
+
+  /* K3.12: ennen yhteisiä oppeja opitut kirjaukset jaetaan kerran (havainnon h.opittu) */
+  async function jaaVanhat() {
+    if (!window.Opit || !Opit.paalla()) return 0;
+    let n = 0;
+    for (const h of (await DB.all("havainnot")) || []) {
+      const o = h && h.opittu;
+      if (!o || !o.m || await Opit.oma("sana", h.id)) continue;
+      const jf = jaettavat(h);
+      if (!jf.length) continue;
+      await Opit.lisaa("sana", h.id, { m: o.m, f: jf, w: o.w, kohdeId: h.kohdeId || null, havaintoId: h.id, nro: h.nro || null }); n++;
+    }
+    return n;
+  }
+
+  /* K3.12: muiden opit lisätään omaan malliin ennustettaessa (omat opit ovat jo mallissa) */
+  let yhtCache = { versio: -1, m: null };
+  function yhdistetty() {
+    if (!window.Opit || !Opit.paalla()) return model;
+    if (yhtCache.versio === Opit.versio && yhtCache.m) return yhtCache.m;
+    const muut = Opit.muidenOpit("sana");
+    if (!muut.length) { yhtCache = { versio: Opit.versio, m: model }; return model; }
+    const oma = model;
+    model = JSON.parse(JSON.stringify(oma));
+    try { muut.forEach((r) => { if (r.data && r.data.m && Array.isArray(r.data.f)) add(r.data.m, r.data.f, Number(r.data.w) || 0.5); }); }
+    finally { const m2 = model; model = oma; yhtCache = { versio: Opit.versio, m: m2 }; }
+    return yhtCache.m;
   }
 
   /* Ennuste: { id, p } tai null */
   function predict(h) {
     if (!model) return null;
+    const oma = model;
+    model = yhdistetty();
+    try { return ennusta(h); } finally { model = oma; }
+  }
+  function ennusta(h) {
     const ids = Object.keys(model.docs).filter((id) => M.MENETELMAT.some((m) => m.id === id && !m.piilotettu));
     const N = ids.reduce((s, id) => s + model.docs[id], 0);
     if (N < RAJAT.minEsimerkit || ids.length < 2) return null;
@@ -131,7 +180,7 @@
     return { yhteensa: Object.values(per).reduce((a, b) => a + b, 0), menetelmittain: per };
   }
 
-  async function reset() { model = empty(); await save(); }
+  async function reset() { model = empty(); await save(); if (window.Opit) await Opit.poistaOmat("sana"); }
   function exportModel() { return model ? JSON.parse(JSON.stringify(model)) : null; }
   /* Tuotu malli yhdistetään laskemalla painot yhteen */
   async function importModel(m) {
@@ -146,5 +195,5 @@
     await save();
   }
 
-  window.Learn = { load, learn, predict, stats, reset, exportModel, importModel, features, featureGroups, RAJAT };
+  window.Learn = { load, learn, predict, stats, reset, exportModel, importModel, features, featureGroups, jaettavat, jaaVanhat, RAJAT };
 })();

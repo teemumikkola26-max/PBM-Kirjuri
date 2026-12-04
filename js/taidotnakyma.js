@@ -31,14 +31,26 @@
     return n;
   }
 
+  /* K3.12: tiimin taidot (yhteiset opit). Vain luku: oman käytön voi kytkeä pois tai taidon kopioida omaksi. */
+  function tiimiHtml() {
+    const l = Taidot.tiimin ? Taidot.tiimin() : [];
+    if (!l.length) return "";
+    return '<section class="card"><div class="card-h"><h2>Tiimin taidot</h2><span class="meta">' + l.filter((t) => t.paalla).length + " päällä</span></div>" +
+      l.map((t) => '<div class="row taito-rivi"><a class="grow" href="#/taidot/' + encodeURIComponent(t.id) + '" style="color:inherit;text-decoration:none;min-width:0"><div class="t">' + esc(t.nimi || "Nimetön") +
+        ' <span class="mp-tag">' + esc(t.tiimi.kuka || "tiimi") + "</span></div>" +
+        '<div class="s">' + esc(Taidot.kuvaus(t).slice(0, 2).join(" · ")) + "</div></a>" +
+        '<label class="kytkin" aria-label="Päällä"><input type="checkbox" data-a="tiimipaalla" data-id="' + esc(t.id) + '"' + (t.paalla ? " checked" : "") + "><span></span></label></div>").join("") +
+      '<p class="hint" style="margin:6px 14px 12px">Tiimin muiden tekemät taidot ovat käytössä myös sinulla. Voit kytkeä taidon pois omasta käytöstäsi tai kopioida sen omaksi ja muokata. Väärän taidon voi piilottaa koko tiimiltä kohdassa <a href="#/opit?laji=taito">Yhteiset opit</a>.</p></section>';
+  }
+
   /* ---------- Lista ---------- */
   async function view() {
     const root = document.getElementById("app");
     function paint() {
       const eh = Taidot.ehdotukset(), koko = Taidot.kokoamisehdotukset(), mit = Taidot.mittarit(), kk = Object.keys(mit).sort().slice(-3);
-      root.innerHTML = App.topbar({ title: "Taidot", sub: "Omat toimintatavat", back: "#/" }) +
+      root.innerHTML = App.topbar({ title: "Taidot", sub: "Omat ja tiimin toimintatavat", back: "#/" }) +
         '<main class="view no-nav">' +
-        '<p class="hint" style="margin:0 0 12px">Taito kertoo sovellukselle, miten haluat toimia: mitä täytetään valmiiksi, mitä kysytään, mitä muistutetaan, mitkä puhekomennot ja lyhenteet ovat käytössä ja mitä raportille toivotaan. Taidot ovat sinun omiasi ja toimivat kaikissa kohteissa. Uuden taidon voi tuoda ilman sovelluspäivitystä.</p>' +
+        '<p class="hint" style="margin:0 0 12px">Taito kertoo sovellukselle, miten haluat toimia: mitä täytetään valmiiksi, mitä kysytään, mitä muistutetaan, mitkä puhekomennot ja lyhenteet ovat käytössä ja mitä raportille toivotaan. Taidot toimivat kaikissa kohteissa, ja ne jaetaan tiimille (Omat opit -taidosta vain lyhenteet ja puhekomennot). Uuden taidon voi tuoda ilman sovelluspäivitystä.</p>' +
         (eh.length ? '<section class="card ehdotukset"><div class="card-h"><h2>Kirjuri oppi</h2><span class="meta">' + eh.length + "</span></div>" +
           eh.map((e) => '<div class="row" style="cursor:default;align-items:flex-start"><div class="grow"><div class="t" style="font-weight:600">' + esc(e.teksti) + "</div></div>" +
             '<div style="display:flex;gap:6px;flex:none"><button class="btn btn-sm btn-primary" data-a="hyv" data-id="' + e.id + '">Kyllä</button><button class="btn btn-sm" data-a="hyl" data-id="' + e.id + '">Ei</button></div></div>').join("") + "</section>" : "") +
@@ -56,6 +68,7 @@
         '<button class="btn" data-a="liita">' + icon("edit") + "Liitä taito</button>" +
         '<button class="btn" data-a="tiedosto">' + icon("upload") + "Tuo tiedosto</button></div>" +
         '<p class="hint" style="margin:0 14px 12px">Pyydä Claudelta taito (esim. ”tee Kirjuri-taito betonilaatan RH-mittaukseen”) ja liitä vastaus tähän, tai jaa taitotiedosto puhelimessa Kirjuriin.</p></section>' +
+        tiimiHtml() +
         '<section class="card"><div class="card-h"><h2>Käyttö ja kehitys</h2></div><div class="card-b">' +
         (kk.length ? '<table class="mittarit"><tr><th>Kuukausi</th><th>Kirjauksia</th><th>Keskim. kesto</th><th>Korjauksia / kirjaus</th></tr>' +
           kk.map((k) => { const m = mit[k], n = m.kirjauksia || 0; return "<tr><td>" + esc(k) + "</td><td>" + n + "</td><td>" + (n ? Math.round((m.kirjausaikaMs || 0) / n / 1000) + " s" : "–") + "</td><td>" + (n ? ((m.korjauksia || 0) / n).toFixed(2).replace(".", ",") : "–") + "</td></tr>"; }).join("") + "</table>"
@@ -83,6 +96,8 @@
       }
     };
     root.onchange = async (e) => {
+      const tp = e.target.closest('[data-a="tiimipaalla"]');
+      if (tp) { await Taidot.tiimiPaalla(tp.dataset.id, tp.checked); toast(tp.checked ? "Tiimin taito käytössä" : "Tiimin taito pois omasta käytöstä"); paint(); return; }
       const c = e.target.closest('[data-a="paalla"]');
       if (!c) return;
       const t = Taidot.hae(c.dataset.id); if (!t) return;
@@ -125,6 +140,21 @@
     const uusi = id === "uusi";
     const t = uusi ? Taidot.tyhja({ nimi: "" }) : Taidot.hae(id);
     if (!t) { location.hash = "#/taidot"; return; }
+    if (t.tiimi) {   // K3.12: tiimin taito on vain luku
+      root.innerHTML = App.topbar({ title: t.nimi || "Tiimin taito", sub: "Tiimin taito · " + (t.tiimi.kuka || ""), back: "#/taidot" }) +
+        '<main class="view no-nav"><section class="card"><div class="card-b">' +
+        (t.kuvaus ? "<p>" + esc(t.kuvaus) + "</p>" : "") +
+        '<div style="font-size:14px;line-height:1.6">' + Taidot.kuvaus(t).map((x) => "<div>" + esc(x) + "</div>").join("") + "</div>" +
+        '<p class="hint">Tekijä ' + esc(t.tiimi.kuka || "") + ", " + esc(UI.pvm(t.tiimi.aika)) + ". Tiimin taitoa ei muokata suoraan: kopioi se omaksi, niin voit muuttaa sitä.</p>" +
+        '<button class="btn btn-primary btn-block" data-a="kopioi">' + icon("plus") + "Kopioi omaksi</button></div></section></main>";
+      root.onclick = async (e) => {
+        if (!e.target.closest('[data-a="kopioi"]')) return;
+        const k = await Taidot.kopioiOmaksi(t.id);
+        if (k) { toast("Kopioitu omiin taitoihin"); location.hash = "#/taidot/" + encodeURIComponent(k.id); }
+      };
+      S().cleanup = () => { root.onclick = null; };
+      return;
+    }
     const mids = (t.milloin.menetelmat || []).slice();
     const kNimi = kNimiT(t);
     const paint = () => {

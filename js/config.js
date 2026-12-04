@@ -23,6 +23,11 @@ window.KS_CONFIG = {
   kirjasto: "Kirjuri",               // dokumenttikirjasto kuville, pohjakuville ja raporteille
   sallitutDomainit: ["pbm.fi"],      // vain nämä sähköpostidomainit hyväksytään
 
+  /* Yhteiset opit (K3.12): pääkäyttäjät saavat piilottaa ja hyväksyä kenen tahansa oppeja.
+     Muut voivat piilottaa vain omiaan. Tyhjä lista = kaikki ovat pääkäyttäjiä (pilotti).
+     Esim. ["teemu.mikkola@pbm.fi"] */
+  paakayttajat: [],
+
   /* Puheentunnistus:
      "laite"     tunnistus vain puhelimessa (processLocally). Jos suomen kielipakettia ei ole,
                  sanelu tallennetaan äänitteenä eikä ääntä lähetetä mihinkään.

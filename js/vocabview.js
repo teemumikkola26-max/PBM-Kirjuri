@@ -14,6 +14,15 @@
   const ORDER = ["Sanelu: tulos", "Sanelu: sijainti", "Sanelu: menetelmän kentät", "Pohjakuvat"];
   const count = (key) => Vocab.list(key).length;
 
+  /* K3.12: tiimin muutokset tähän listaan (yhteiset opit). Ne ovat käytössä, vaikka eivät näy omassa listassa. */
+  function tiimiHtml(d) {
+    const l = Vocab.tiimilta ? Vocab.tiimilta(d.key) : [];
+    if (!l.length) return "";
+    return '<p class="hint" style="margin:0 0 8px">Tiimiltä käytössä: ' + l.map((r) => {
+      const a = (r.data.lisatyt || []), p = (r.data.poistetut || []);
+      return esc(r.data.kuka || "tiimi") + " " + esc([a.length && "+ " + a.slice(0, 6).join(", ") + (a.length > 6 ? " …" : ""), p.length && "− " + p.slice(0, 4).join(", ") + (p.length > 4 ? " …" : "")].filter(Boolean).join(" "));
+    }).join("; ") + ' (<a href="#/opit?laji=sanasto">Yhteiset opit</a>)' + (Vocab.edited(d.key) ? ". Tiimin poistot eivät koske muokkaamaasi listaa." : ".") + "</p>";
+  }
   function listHtml(d) {
     const ed = Vocab.edited(d.key);
     return '<details class="card vocab" data-key="' + esc(d.key) + '">' +
@@ -21,6 +30,7 @@
       '<span class="meta"><span data-n>' + count(d.key) + "</span>" + (ed ? ' · <b class="vb-ed">muokattu</b>' : "") + "</span></summary>" +
       '<div class="card-b">' +
       '<p class="hint" style="margin:0 0 8px">' + esc(d.help || "") + "</p>" +
+      tiimiHtml(d) +
       (d.type === "map" && d.options ? '<p class="hint" style="margin:0 0 8px">Arvot: ' + esc((typeof d.options === "function" ? d.options() : d.options).join(", ")) + "</p>" : "") +
       '<textarea data-v="' + esc(d.key) + '" spellcheck="false" autocapitalize="off" autocomplete="off" style="min-height:220px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:14px">' +
       esc(Vocab.lines(d.key).join("\n")) + "</textarea>" +

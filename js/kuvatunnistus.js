@@ -17,8 +17,11 @@
    Tietosuoja ja -turva:
      - Ei verkkoyhteyksiä: kirjasto, malli ja pohja omasta osoitteesta; CSP sallii vain oman osoitteen.
      - Pohjassa on vain luokittelijan painokertoimet, ei kuvia eikä kuvista laskettuja tunnuslukuja.
-     - Omat tunnusluvut tallentuvat vain tähän puhelimeen (localStorage), eivät kulje viennissä,
-       varmuuskopiossa, pilvessä eivätkä taidoissa. Asetuksen poisto tyhjentää ne.
+     - Omat tunnusluvut tallentuvat tähän puhelimeen (localStorage). K3.12: ne jaetaan myös tiimin
+       yhteisiin oppeihin (opit.js: tunnusluvut + menetelmä + tekijä, ei kuvaa), koska Kirjuria käytetään
+       vain kohteissa, joiden tiedot saa jakaa tiimin sisällä. Muiden opit ovat käytössä samalla
+       tavalla kuin omat, paitsi piilotetut ja ristiriitaiset (tarkistettavat). Ei kulje raportointipaketissa
+       eikä taidoissa. Asetus "Yhteiset opit" pois: ei jaeta eikä käytetä muiden oppeja.
    ========================================================================= */
 (function () {
   "use strict";
@@ -38,7 +41,7 @@
     return { v: VERSIO, esim: {} };   // K3.9:n (v1) tunnusluvut eri muodossa: aloitetaan alusta
   }
   function kirjoita(o) { try { localStorage.setItem(AVAIN, JSON.stringify(o)); } catch (e) { /* täynnä: oppiminen ei estä kirjausta */ } }
-  function tyhjenna() { try { localStorage.removeItem(AVAIN); } catch (e) { /* ohita */ } }
+  function tyhjenna() { try { localStorage.removeItem(AVAIN); } catch (e) { /* ohita */ } if (window.Opit) Opit.poistaOmat("kuva").catch(() => {}); }
   const maarat = () => { const o = lue(), r = {}; Object.keys(o.esim).forEach((m) => { r[m] = o.esim[m].length; }); return r; };
 
   // Tunnusluvut tallennetaan 8-bittisinä; kosinisamankaltaisuus ei riipu mittakaavasta
@@ -115,16 +118,22 @@
   }
 
   /* ---------- Oppiminen ---------- */
-  async function opi(menetelma, kuvaId, blob) {
+  async function opi(menetelma, kuvaId, blob, lahde) {
     if (!kaytossa() || !menetelma || !kuvaId) return false;
     const v = blob ? await kuvaaja(blob) : await kuvaajaTiedostosta(kuvaId);
     if (!v) return false;
-    const o = lue();
+    const o = lue(), e = pakkaa(v.subarray(OMA_ALKU));
     Object.keys(o.esim).forEach((m) => { o.esim[m] = o.esim[m].filter((x) => x.k !== kuvaId); });   // korjattu menetelmä korvaa vanhan
     const l = (o.esim[menetelma] = o.esim[menetelma] || []);
-    l.push({ k: kuvaId, e: pakkaa(v.subarray(OMA_ALKU)), t: Date.now() });
+    l.push({ k: kuvaId, e, t: Date.now() });
     if (l.length > MAX_MENETELMALLE) l.splice(0, l.length - MAX_MENETELMALLE);
     kirjoita(o);
+    // K3.12: yhteiset opit (sama kuvan tunnus korvaa aiemman, joten korjattu menetelmä korjaa myös yhteisen opin)
+    if (window.Opit) {
+      const S = window.App && App.S, k = S && S.kohde;
+      Opit.lisaa("kuva", kuvaId, { m: menetelma, e, kuvaId, kohdeId: (lahde && lahde.kohdeId) || (k && k.id) || null,
+        kohde: (k && (!lahde || lahde.kohdeId === k.id) && k.nimi) || "", kansio: (k && (!lahde || lahde.kohdeId === k.id) && k.kansio) || null, havaintoId: (lahde && lahde.id) || null, nro: (lahde && lahde.nro) || null }).catch(() => {});
+    }
     return true;
   }
   /* Kirjauksesta: varma menetelmä (ei pelkkä hiljainen oletus), vain ensimmäinen kuva (K3.10: myöhemmät kuvat voivat olla mittareita) */
@@ -136,7 +145,7 @@
     const o = lue();
     h.kuvat.slice(0, 1).forEach((k) => {
       if ((o.esim[id] || []).some((x) => x.k === k)) return;   // jo opittu samalla menetelmällä
-      opi(id, k).catch(() => {});
+      opi(id, k, null, h).catch(() => {});
     });
   }
 
@@ -153,10 +162,47 @@
     if (pj.K) lahella = kos(v.subarray(pj.keskipisteAlku, pj.keskipisteAlku + pj.kd), pj.K.subarray(paras * pj.kd, (paras + 1) * pj.kd));
     return { luokka, id: pj.menetelma[luokka], p: Math.round(z[paras] / sum * 100) / 100, lahella: Math.round(lahella * 100) / 100 };
   }
+  /* K3.12: muiden opit (piilotetut ja tarkistettavat pois), enintään MAX_MUILTA uusinta menetelmää kohden */
+  const MAX_MUILTA = 60;
+  let muiltaCache = { versio: -1, esim: {} };
+  function muilta() {
+    if (!window.Opit || !Opit.paalla()) return {};
+    if (muiltaCache.versio === Opit.versio) return muiltaCache.esim;
+    const esim = {};
+    Opit.muidenOpit("kuva").sort((a, b) => (b.data.aika || 0) - (a.data.aika || 0)).forEach((r) => {
+      const d = r.data; if (!d.m || !d.e) return;
+      const l = (esim[d.m] = esim[d.m] || []);
+      if (l.length < MAX_MUILTA) { try { l.push(pura(d.e)); } catch (e) { /* vioittunut rivi */ } }
+    });
+    muiltaCache = { versio: Opit.versio, esim };
+    return esim;
+  }
+  /* Tarkistettava kuvaoppi: sitä selvästi muistuttavat (kosini >= 0,85) muiden tekijöiden opit ovat
+     vähintään kahdesti toista menetelmää eikä yksikään samaa. Ei käytetä, ennen kuin joku hyväksyy. */
+  function ristiriidat(rivit) {
+    const v = rivit.filter((r) => r.data && r.data.m && r.data.e).map((r) => { try { return { key: r.laji + ":" + r.id, m: r.data.m, k: r.data.kukaId, x: pura(r.data.e) }; } catch (e) { return null; } }).filter(Boolean);
+    const out = new Set();
+    for (let i = 0; i < v.length; i++) {
+      let sama = 0, eri = 0;
+      for (let j = 0; j < v.length; j++) {
+        if (i === j || v[j].k === v[i].k) continue;
+        if (kos(v[i].x, v[j].x) < 0.85) continue;
+        if (v[j].m === v[i].m) sama++; else eri++;
+      }
+      if (eri >= 2 && !sama) out.add(v[i].key);
+    }
+    return out;
+  }
+  if (window.Opit) Opit.rekisteroiTarkistin("kuva", ristiriidat);
   function omaArvio(v) {
-    const o = lue(), oma = v.subarray(OMA_ALKU);
-    const t = Object.keys(o.esim).filter((m) => o.esim[m].length).map((m) => ({ id: m, p: Math.max(...o.esim[m].map((x) => kos(oma, pura(x.e)))) }))
-      .sort((a, b) => b.p - a.p);
+    const o = lue(), oma = v.subarray(OMA_ALKU), mu = muilta();
+    const ids = new Set(Object.keys(o.esim).filter((m) => o.esim[m].length).concat(Object.keys(mu)));
+    const t = Array.from(ids).map((m) => {
+      let p = -1;
+      (o.esim[m] || []).forEach((x) => { p = Math.max(p, kos(oma, pura(x.e))); });
+      (mu[m] || []).forEach((x) => { p = Math.max(p, kos(oma, x)); });
+      return { id: m, p };
+    }).sort((a, b) => b.p - a.p);
     const [e1, e2] = t;
     if (!e1 || e1.p < OMA_RAJA || (e2 && e1.p - e2.p < OMA_ERO)) return null;
     return { id: e1.id, p: Math.round(e1.p * 100) / 100 };
@@ -174,5 +220,16 @@
   }
   const valmiina = () => kaytossa();   // pohja on aina mukana
 
-  window.Kuvatunnistus = { kaytossa, opi, opiKirjauksesta, ehdota, maarat, tyhjenna, valmiina, _kuvaaja: kuvaaja, _malli: malli, _pohja: pohja, _pohjanArvio: pohjanArvio, OMA_RAJA, POHJA_RAJA };
+  /* K3.12: ennen yhteisiä oppeja opitut kuvat jaetaan kerran */
+  async function jaaVanhat() {
+    if (!window.Opit || !Opit.paalla() || !kaytossa()) return 0;
+    const o = lue(); let n = 0;
+    for (const m of Object.keys(o.esim)) for (const x of o.esim[m]) {
+      if (await Opit.oma("kuva", x.k)) continue;
+      await Opit.lisaa("kuva", x.k, { m, e: x.e, kuvaId: x.k }); n++;
+    }
+    return n;
+  }
+  const muidenMaarat = () => { const r = {}; Object.entries(muilta()).forEach(([m, l]) => { r[m] = l.length; }); return r; };
+  window.Kuvatunnistus = { kaytossa, opi, opiKirjauksesta, ehdota, maarat, muidenMaarat, jaaVanhat, tyhjenna, valmiina, _kuvaaja: kuvaaja, _malli: malli, _pohja: pohja, _pohjanArvio: pohjanArvio, _omaArvio: omaArvio, _pakkaa: pakkaa, _ristiriidat: ristiriidat, OMA_ALKU, OMA_RAJA, POHJA_RAJA };
 })();

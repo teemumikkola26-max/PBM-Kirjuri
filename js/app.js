@@ -917,6 +917,7 @@
       if (parts[0] === "asetukset") { await Asetukset.view(); return; }
       if (parts[0] === "taidot") { if (parts[1]) await TaidotNakyma.muokkaa(decodeURIComponent(parts[1])); else await TaidotNakyma.view(); return; }
       if (parts[0] === "jaa") { await Jaa.view(); return; }
+      if (parts[0] === "opit") { await OpitNakyma.view(q); return; }
       if (parts[0] === "uusi") { await Raportit.uusiView(); return; }
       if (parts[0] === "menetelmat") {
         if (parts[1]) await Editor.viewMethod(decodeURIComponent(parts[1])); else await Editor.viewList();
@@ -974,7 +975,7 @@
   try { edellinenKaatui = localStorage.getItem("ks.boot"); } catch (e) { /* ohita */ }
   window.addEventListener("DOMContentLoaded", async () => {
     vaihe("menetelmät"); await M.load();
-    vaihe("oppiminen"); await Learn.load();
+    vaihe("oppiminen"); await Learn.load(); if (window.Opit) await Opit.lataa();
     vaihe("taidot"); if (window.Taidot) { try { await Taidot.lataa(); Taidot.kytke(); } catch (e) { console.warn("Taidot", e); } }
     vaihe("sanasto"); await Vocab.load();
     vaihe("pilvi");
@@ -984,6 +985,16 @@
     if (edellinenKaatui) setTimeout(() => UI.toast("Edellinen käynnistys keskeytyi (vaihe: " + edellinenKaatui + "). Ilmoita tästä ylläpitäjälle, jos toistuu.", 6000), 800);
     setTimeout(() => vaihe(null), 6000);
     if (window.Sync && Cloud.enabled) { Sync.start(); Sync.siivoa(false).catch(() => {}); }
+    // K3.12: ennen yhteisiä oppeja opitut jaetaan kerran (taustalla, ei hidasta käynnistystä)
+    setTimeout(async () => {
+      try {
+        if (!window.Opit || !Opit.paalla() || localStorage.getItem("ks.opit.siirretty") === "1") return;
+        if (window.Kuvatunnistus) await Kuvatunnistus.jaaVanhat();
+        await Learn.jaaVanhat();
+        if (window.PlanRooms) await PlanRooms.jaaVanhat();
+        localStorage.setItem("ks.opit.siirretty", "1");
+      } catch (e) { console.warn("Opit", e); }
+    }, 4000);
     if ("serviceWorker" in navigator && location.protocol !== "file:") {
       navigator.serviceWorker.register("sw.js").then((reg) => {
         // Tarkistetaan päivitys myös, kun sovellus palaa näkyviin (esim. kotinäytöltä avattuna).

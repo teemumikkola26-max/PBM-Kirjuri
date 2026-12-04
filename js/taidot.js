@@ -27,7 +27,7 @@
   const AVAIN = "taito:", OMAT = "omat-opit", PERUS = "peruskomennot";
   const TOIMINNOT = ["kunnossa", "seuraava", "kumoa", "yleiskuva", "tulos:ok", "tulos:poikkeama"];
   let taidot = [];          // välimuisti (synkroninen käyttö kytkennöissä)
-  let tila = { ehdotukset: [], hylatyt: [], valinnat: {}, eiTiedossa: {}, lyhenne: {}, kaytto: {} };
+  let tila = { ehdotukset: [], hylatyt: [], valinnat: {}, eiTiedossa: {}, lyhenne: {}, kaytto: {}, tiimiPois: {} };
   let mittarit = {};
   const kuukausi = () => new Date().toISOString().slice(0, 7);
   const norm = (s) => String(s || "").toLowerCase().replace(/[.,!?;:]+/g, " ").replace(/\s+/g, " ").trim();
@@ -41,6 +41,8 @@
     const m = kaikki.find((x) => x.id === "taidot-mittarit"); if (m) mittarit = m.data || {};
     if (!taidot.some((x) => x.id === PERUS)) await tallenna(perusKomennot(), true);
     if (!taidot.some((x) => x.id === OMAT)) await tallenna(tyhja({ id: OMAT, nimi: "Omat opit", kuvaus: "Sovelluksen ehdottamat ja hyväksymäsi pienet opit. Voit siirtää ne nimettyyn taitoon.", lahde: "opittu" }), true);
+    // K3.12: ennen yhteisiä oppeja tehdyt taidot jaetaan kerran
+    if (window.Opit && Opit.paalla()) for (const t of taidot) { try { if (!(await Opit.oma("taito", t.id))) jaa(t); } catch (e) { /* ohita */ } }
     return taidot;
   }
   const tallennaTila = () => DB.put("asetukset", { id: "taidot-tila", tila });
@@ -55,9 +57,50 @@
     t.muokattu = Date.now();
     taidot = taidot.filter((x) => x.id !== t.id).concat(t);
     await DB.put("asetukset", { id: AVAIN + t.id, taito: t });
+    jaa(t);
     return t;
   }
-  async function poista(id) { taidot = taidot.filter((x) => x.id !== id); await DB.del("asetukset", AVAIN + id); }
+  async function poista(id) { taidot = taidot.filter((x) => x.id !== id); await DB.del("asetukset", AVAIN + id); if (window.Opit) Opit.poista("taito", id).catch(() => {}); }
+
+  /* ---------- Yhteiset opit (K3.12) ----------
+     Nimetty taito jaetaan tiimille kokonaan. Omat opit -taidosta jaetaan vain lyhenteet ja puhekomennot:
+     oletusarvot ja kysymykset ovat henkilökohtaisia (eri tutkijalla eri mittari). Peruskomennot ovat
+     sovelluksen omia. Tiimin taito on muille vain luku; sen voi ottaa pois omasta käytöstä tai kopioida omaksi. */
+  function jaa(t) {
+    if (!window.Opit || !t || t.id === PERUS || t.lahde === "sovellus") return;
+    const { historia, ...x } = t;
+    if (t.id === OMAT) {
+      if (!t.lyhenteet.length && !t.komennot.length) { Opit.poista("taito", OMAT).catch(() => {}); return; }
+      Opit.lisaa("taito", OMAT, { taito: Object.assign({}, x, { oletukset: [], kysy: [], alaKysy: [], muista: "", raportille: "" }) }).catch(() => {});
+      return;
+    }
+    Opit.lisaa("taito", t.id, { taito: x }).catch(() => {});
+  }
+  function tiimin() {
+    if (!window.Opit || !Opit.paalla()) return [];
+    const omat = new Set(taidot.map((x) => x.id));
+    return Opit.muidenOpit("taito").filter((r) => r.data && r.data.taito && !(r.data.taito.id !== OMAT && omat.has(r.data.taito.id))).map((r) => {
+      const t = siisti(r.data.taito);
+      t.id = "tiimi:" + r.id;                       // eri tunnus: ei sekoitu omiin (myös kunkin Omat opit)
+      if (r.data.taito.id === OMAT) t.nimi = "Omat opit: " + (r.data.kuka || "tiimi");
+      t.lahde = "tiimi"; t.tiimi = { kuka: r.data.kuka || "", aika: r.data.aika || 0, avain: r.laji + ":" + r.id, alkup: r.data.taito.id };
+      t.paalla = t.paalla !== false && !tila.tiimiPois[t.id];
+      t.historia = [];
+      return t;
+    });
+  }
+  async function tiimiPaalla(id, on) {
+    tila.tiimiPois = tila.tiimiPois || {};
+    if (on) delete tila.tiimiPois[id]; else tila.tiimiPois[id] = true;
+    await tallennaTila();
+  }
+  async function kopioiOmaksi(id) {
+    const t = tiimin().find((x) => x.id === id);
+    if (!t) return null;
+    const { tiimi, ...x } = t;
+    await tiimiPaalla(id, false);   // kopio korvaa tiimin taidon omassa käytössä
+    return tallenna(Object.assign({}, x, { id: uid(), nimi: t.nimi + " (kopio)", lahde: "oma", paalla: true, historia: [] }));
+  }
 
   function tyhja(o) {
     return Object.assign({ format: FORMAT, versio: FORMAT_VERSIO, id: uid(), nimi: "", kuvaus: "", paalla: true, lahde: "oma",
@@ -133,7 +176,14 @@
   }
 
   /* ---------- Soveltaminen ---------- */
-  const aktiiviset = () => taidot.filter((t) => t.paalla);
+  // Omat ja tiimin taidot (tiimin taidot välimuistissa yhteisten oppien version mukaan)
+  let tiimiCache = { v: -1, k: "", l: [] };
+  function tiimiAktiiviset() {
+    const v = window.Opit ? Opit.versio : 0, k = JSON.stringify(tila.tiimiPois || {});
+    if (tiimiCache.v !== v || tiimiCache.k !== k) tiimiCache = { v, k, l: tiimin() };
+    return tiimiCache.l.filter((t) => t.paalla);
+  }
+  const aktiiviset = () => taidot.filter((t) => t.paalla).concat(tiimiAktiiviset());
   function koskee(t, h) {
     const mi = t.milloin || {};
     if (mi.akk && !(window.AKK && AKK.aktiivinen())) return false;
@@ -372,7 +422,8 @@
     FORMAT, FORMAT_VERSIO, TOIMINNOT, OMAT, PERUS,
     lataa, tallenna, poista, tyhja, jasenna, tarkista, vie, kuvaus, kytke,
     lista: () => taidot.slice().sort((a, b) => (a.id === OMAT ? -1 : b.id === OMAT ? 1 : 0) || String(a.nimi).localeCompare(String(b.nimi), "fi")),
-    hae: (id) => taidot.find((x) => x.id === id) || null,
+    hae: (id) => taidot.find((x) => x.id === id) || tiimin().find((x) => x.id === id) || null,
+    tiimin, tiimiPaalla, kopioiOmaksi,
     oletukset, aukot, muista, laajenna, komento, kunnossa, raportille,
     havaitse, korjattuMenetelma, ehdotukset: () => tila.ehdotukset.slice(), hyvaksy, hylkaa, kokoamisehdotukset, kokoa,
     kaytto: (id) => tila.kaytto[id] || 0, mittari, mittarit: () => JSON.parse(JSON.stringify(mittarit)), yhteenveto,

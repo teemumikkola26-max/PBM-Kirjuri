@@ -203,6 +203,8 @@
         if (r && r.ristiriidat.length && S.kohde && S.kohde.id === k.id) UI.toast("Toinen tutkija muokkasi samaa tietoa (" + r.ristiriidat.length + "). Pilvessä ollut versio jäi voimaan; havainnon oma versiosi on tallessa havaintokortilla.", 5500);
         if (r && r.muuttui && S.kohde && S.kohde.id === k.id) Sync.paivitaNakyma();
       }
+      // K3.12: tiimin yhteiset opit (oma "kohde" _opit samassa listassa). Virhe ei estä kohteiden synkronointia.
+      if (window.Opit) { try { await Opit.synkronoi(); } catch (e) { console.warn("Opit", e); } }
       state.tila = "ok"; state.aika = Date.now(); state.viesti = "";
       state.jono = S.kohde && S.kohde.pilvi ? await jonossa(S.kohde.id) : 0;
     } catch (e) {

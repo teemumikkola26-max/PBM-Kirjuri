@@ -14,7 +14,8 @@
     { ryhma: "Täytetään sanelusta", ohje: "Valitse, mitkä tiedot sovellus päättelee sanelusta. Muut valitset itse. Sanelu tallentuu aina tekstinä, ja itse tehdyistä valinnoista kertyy aineistoa tunnistuksen parantamiseen." },
     { k: "af.menetelma", t: "bool", d: true, nimi: "Menetelmä", ohje: "Menetelmä tunnistetaan sanelusta, kuvasta ja suunnitelmasta. Epävarma kysytään (”RH-mittaus?”). Pois: menetelmä valitaan pikavalinnasta." },
     { k: "af.ennuste", t: "bool", d: true, nimi: "Menetelmä opitusta mallista", ohje: "Kun avainsanat eivät tunnista menetelmää, käytetään aiemmista kirjauksista opittua mallia. Vain, jos Menetelmä on päällä." },
-    { k: "kuva.oppi", t: "bool", d: true, nimi: "Kuvista oppiminen", ohje: "Sovellus oppii valmiista kirjauksista, miltä menetelmän kuva näyttää, ja kysyy uuden kuvan kohdalla ”Onko tämä …?”. Tunnusluvut jäävät tähän puhelimeen eivätkä kulje viennissä tai pilvessä." },
+    { k: "kuva.oppi", t: "bool", d: true, nimi: "Kuvista oppiminen", ohje: "Sovellus oppii valmiista kirjauksista, miltä menetelmän kuva näyttää, ja kysyy uuden kuvan kohdalla ”Onko tämä …?”. Kuvasta tallennetaan vain tunnusluvut, ei kuvaa." },
+    { k: "opit.jaa", t: "bool", d: true, nimi: "Yhteiset opit", ohje: "Kaikki opettavat samaa Kirjuria: omat opit (kuvat, sanelut, tilalyhenteet, taidot ja sanasto) jaetaan tiimille ja muiden opit ovat käytössä tässä puhelimessa. Oppeja hallitaan kohdassa Yhteiset opit." },
     { k: "af.tila", t: "bool", d: true, nimi: "Tila", ohje: "Pois: tila valitaan itse." },
     { k: "af.rakenneosa", t: "bool", d: true, nimi: "Rakenneosa (lattia, seinä, katto …)" },
     { k: "af.tulos", t: "bool", d: true, nimi: "Tulos (poikkeama / ei huom.)" },
@@ -114,6 +115,9 @@
     const n = Object.keys(muutetut()).length;
     root.innerHTML = App.topbar({ title: "Asetukset", sub: "Tämä puhelin" + (n ? " · " + n + " muutettu" : " · oletukset"), back: App.paluu("#/") }) +
       '<main class="view no-nav">' + html +
+      '<section class="card"><div class="card-h"><h2>Yhteiset opit</h2></div><div class="card-b">' +
+      '<p class="hint" style="margin:0 0 10px">Kaikki opettavat samaa Kirjuria. Täällä näet, kuka on opettanut mitä, ja voit piilottaa väärin opetetun.</p>' +
+      '<a class="btn btn-block" href="#/opit">' + icon("list") + "Yhteiset opit</a></div></section>" +
       '<section class="card"><div class="card-h"><h2>Ohjeet ja asetusten siirto</h2></div><div class="card-b">' +
       '<button class="btn btn-block" data-a="ohje">' + icon("cam") + "Näytä kameranäkymän ohje uudelleen</button><div style=\"height:10px\"></div>" +
       '<button class="btn btn-block" data-a="kopioi">' + icon("list") + "Kopioi asetukset (teksti)</button><div style=\"height:10px\"></div>" +
