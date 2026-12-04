@@ -24,6 +24,7 @@ Yksi kohde tallentuu useana rivinä, jotta kaksi tutkijaa voi kirjata samaan koh
 
 - Indeksoi myös **Modified** (sovellus hakee muutokset ajan perusteella).
 - Versiohistoria päälle (vahingossa muutettu tieto palautettavissa).
+- **Yhteiset opit** (K3.12) ovat samassa listassa rivejä, joiden KohdeId on `_opit` (Laji `kuva`, `sana`, `tila`, `taito`, `sanasto`, `piilo`, `hyvaksy`). Ne eivät näy kohteina. Rivissä on opin tekijä, aika ja tunnusluvut (ei kuvia). Lisäsarakkeita tai -oikeuksia ei tarvita.
 
 PnP.PowerShell-esimerkki:
 
@@ -81,6 +82,7 @@ sivusto: "<tenant>.sharepoint.com:/sites/Kirjuri",
 lista: "Kirjuri-rivit",
 kirjasto: "Kirjuri",
 sallitutDomainit: ["pbm.fi"],
+paakayttajat: ["etunimi.sukunimi@pbm.fi"],   // saavat piilottaa ja hyväksyä kenen tahansa oppeja; tyhjä = kaikki
 ```
 
 `index.html`: Content-Security-Policy `connect-src` → vaihda `YOUR-TENANT` organisaation SharePoint-osoitteeksi.
@@ -101,4 +103,5 @@ Staattinen HTTPS-osoite (GitHub Pages, Azure Static Web Apps tai yrityksen palve
 - Tiedot vain organisaation Microsoft 365 -ympäristössä (EU) ja tutkijan puhelimessa.
 - Sovellus ei lähetä tietoja muualle (Content-Security-Policy).
 - Uloskirjautuminen poistaa pilvikohteet puhelimesta; lähettämättömät muutokset estävät poiston.
+- Yhteiset opit: kirjauksen ensimmäisen kuvan tunnusluvut (1440 lukua, ei kuvaa), sanelun sanojen alut ilman erisnimiä, tilalyhenteet, taidot ja sanastomuutokset. Kirjuria käytetään vain kohteissa, joiden tiedot saa jakaa tiimin sisällä. Opit säilyvät, vaikka kohde poistetaan; väärän opin voi piilottaa sovelluksen Yhteiset opit -näkymässä, ja kaikki muutokset näkyvät listan versiohistoriassa.
 - Kenttälomakkeen (Supabase) kohteet siirretään siirtotyökalulla: kenttälomakkeessa `tools/kenttalomake-vienti-kirjuriin.js` tekee kohteesta ZIP-tiedoston, jonka Kirjuri tuo. Yhteyshenkilön tietoja ei siirretä. Kun siirto on tarkistettu, Supabasen tiedot poistetaan.
