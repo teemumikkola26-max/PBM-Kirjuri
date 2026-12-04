@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K3.10
+## Tila: versio K3.11
 
 | Valmis | Kuvaus |
 |---|---|
@@ -49,6 +49,7 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Kuvaluokittelija (K3.10) | `lib/kuvamalli/pohja.json`: logistinen regressio (15 luokkaa: avaus, puupiikki, pintakosteudenosoitin, puikkomittari, painemittari, loggeri, merkkiaine, betoninäyte, näytepussi, PID, siipipyörä, vetokoe, q50, radon, VSS) mallin viiden SE-kerroksen keskiarvoista (2448 lukua, 224×224). Opetettu 221 PBM:n kenttäkuvalla. Ehdotus, kun varmuus ≥ 0,8 ja kuva muistuttaa luokan tyypillistä kuvaa (kosini luokan keskipisteeseen ≥ 0,58; hylkää yleiskuvat ja muut luokkiin kuulumattomat). Uuden päivän kuvilla (jätetty pois opetuksesta) 83 % ehdotuksista oikein, ehdotus noin 40 %:lle kuvista. Puhelimen omat esimerkit (kosini ≥ 0,7) voittavat pohjan. Kuva + tutkimussuunnitelman kohta voivat yhdessä asettaa menetelmän |
 | Lisäkuvan rooli (K3.10) | Ensimmäinen kuva ratkaisee menetelmän. Myöhempi mittari- tai näytekuva samaan kirjaukseen kysyy "Puun kosteusmittaus tähän kirjaukseen?": napautus tekee alikirjauksen (`emo`, sama sijainti, kuva siirtyy, näyte saa avauksen tunnuksen) ja kysyy pakolliset lukemat numeronäppäimistöllä (Myöhemmin = Täydennä tiedot). Myöhemmin-valinnan jälkeen viiden minuutin sisällä sanottu lukema ("puun kosteus 24", "24 painoprosenttia") menee alikirjaukseen eikä kirjauksen tekstiin; ilmoitus kertoo, mihin se meni. Painemittari merkkiainekokeessa täyttää kokeen painesuhteen. Lukemia ei lueta näytöltä: tekstintunnistus ei ollut luotettava Protimeterin, Hydrometten ja DP-Calcin näytöillä |
 | Tutkimuksen rajaus (K3.10) | Kohdesivu → Lisää toimintoja → *Tutkimuksen rajaus*: valitaan tutkimukseen kuuluvat tilat (Kaikki / Ei mitään, kerroksittain), muut saavat tilan *Ei kuulu tutkimukseen*. Tila, jossa on kirjauksia, kuuluu aina tutkimukseen. Viimeistele: tilakohtainen ja kaikkien tutkimattomien *Ei kuulu tutkimukseen*. Raportointipaketissa rajauksena; Viimeistele ei kysy rajattuja. Toimii myös ilman lähtötietopakettia |
+| Tila mistä tahansa kohdasta (K3.11) | Kohdesivun ja Pohjakuva-näkymän pohjakuvassa riittää napauttaa mitä tahansa kohtaa tilassa (`Plan.tilaKohdassa`). Järjestys: lähtötietojen alue, sitten tilakartta pohjakuvasta (jokainen vaalea kohta kuuluu siihen tilaan, jonka nimeen siitä pääsee lyhintä reittiä seiniä ylittämättä; lasketaan puhelimessa kerran pohjakuvaa kohden), lopuksi tilan merkki. Toimii myös ilman lähtötietopakettia. Rakennuksen ulkopuolella ilmoitus, ei siirtymää. Kohdesivun koko näytön painike on otsikkorivillä, jotta se ei peitä kulman tiloja, ja koko näyttö täyttää taas koko näytön |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 
