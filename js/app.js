@@ -563,17 +563,27 @@
     if (up && ker) up.addEventListener("click", (e) => {
       const o = e.target.closest("[data-obs]");
       if (o) { location.hash = "#/k/" + k.id + "/h/" + o.dataset.obs; return; }
+      if (e.target.closest(".zctl")) return;
       const r = e.target.closest("[data-room]");
-      let t = r ? Model.tila(r.dataset.room) : null;
-      // Zoomattuna piste lasketaan kuvan todellisesta alasta (.zinner)
-      if (!t) { const b = (up.querySelector(".zinner") || up).getBoundingClientRect(); t = Plan.tilaPisteessa(ker.id, { x: (e.clientX - b.left) / b.width, y: (e.clientY - b.top) / b.height }); }
+      // Mikä tahansa kohta tilassa (K3.11): alue, tilan merkki tai pohjakuvasta seiniä myöten lähin tilan nimi.
+      // Zoomattuna piste lasketaan kuvan todellisesta alasta (.zinner).
+      const b = (up.querySelector(".zinner") || up).getBoundingClientRect();
+      const p = { x: Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), y: Math.min(1, Math.max(0, (e.clientY - b.top) / b.height)) };
+      const t = Plan.tilaKohdassa(ker.id, p, up.querySelector("img"), { pin: r && r.dataset.room });
+      if (!t) { toast("Kohdassa ei ole tilaa. Napauta huoneen sisälle.", 3000, { label: "Avaa pohjakuva", fn: () => { location.hash = "#/k/" + k.id + "/pohja?kerros=" + ker.id; } }); return; }
       if (uz && uz.state.full) uz.reset();
-      if (t) location.hash = "#/k/" + k.id + "/kuvaus?tila=" + t.id + "&kerros=" + ker.id;
-      else location.hash = "#/k/" + k.id + "/pohja?kerros=" + ker.id;
+      location.hash = "#/k/" + k.id + "/kuvaus?tila=" + t.id + "&kerros=" + ker.id;
     });
     // Kahden sormen zoomaus ja loitonnus, +/−, koko kuva ja koko näyttö (K3.5)
     const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true, vainKokoNaytto: true }) : null;
-    if (up && ker) rajaaPohja(up, ker, uz);   // K3.7: piirustusalue isommaksi (nimiö ja tyhjä reuna pois)
+    if (up && ker) rajaaPohja(up, ker, uz);
+    // K3.11: koko näytön painike otsikkoriville, jotta se ei peitä kulman tiloja; koko näytössä se palaa kuvan päälle
+    const zc = up && up.querySelector(".zctl"), pkOts = app().querySelector(".u-pk-ots");
+    if (zc && pkOts) {
+      const paikka = () => { const full = up.classList.contains("zfull"); if (full && zc.parentNode !== up) up.appendChild(zc); else if (!full && zc.parentNode !== pkOts) pkOts.appendChild(zc); };
+      paikka(); new MutationObserver(paikka).observe(up, { attributes: true, attributeFilter: ["class"] });
+    }
+    if (up && ker && window.Plan && Plan.esilaskeTilat) Plan.esilaskeTilat(ker.id, up.querySelector("img"));   // K3.7: piirustusalue isommaksi (nimiö ja tyhjä reuna pois)
     // Kuvasuhde muistiin, jotta seuraava piirto varaa pohjakuvalle tilan heti (vierityskohta ei hyppää)
     const uimg = up && up.querySelector("img");
     if (uimg && ker) { const talteen = () => { if (uimg.naturalWidth) kuvaSuhde[ker.planId] = uimg.naturalWidth + "/" + uimg.naturalHeight; }; if (uimg.complete) talteen(); else uimg.addEventListener("load", talteen, { once: true }); }

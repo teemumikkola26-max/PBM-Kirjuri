@@ -624,6 +624,12 @@
       if (room) { roomActions(Model.tila(room.dataset.room)); return; }
       if (obs) { obsPopup(Model.havainto(obs.dataset.obs)); return; }
       if (mir) { location.hash = "#/k/" + k.id + "/seuranta/" + mir.dataset.mir; return; }
+      // K3.11: napautus mihin tahansa kohtaan tilassa avaa tilan toiminnot (ei tarvitse osua tilan merkkiin)
+      if (planEl && kerros && !e.target.closest(".zctl, button, [data-a]")) {
+        const img = planEl.querySelector("img"), t = tilaKohdassa(kerros.id, relPos(e, img), img);
+        if (t) roomActions(t);
+        return;
+      }
       const b = e.target.closest("[data-a]");
       if (!b) return;
       const a = b.dataset.a;
@@ -700,6 +706,104 @@
     // päällekkäiset alueet: pienin (esim. komero isomman tilan sisällä)
     const ala = (v) => Math.abs(v.reduce((s2, a, i) => { const b = v[(i + 1) % v.length]; return s2 + a.x * b.y - b.x * a.y; }, 0));
     return hit.sort((a, b) => ala(a.alue) - ala(b.alue))[0];
+  }
+
+  /* K3.11 (Teemu 3.12.2026): riittää, että napauttaa mitä tahansa kohtaa tilassa.
+     Järjestys: 1) tilan alue lähtötiedoista, 2) pohjakuvasta: lähin tilan nimi,
+     johon napautuskohdasta pääsee seiniä ylittämättä (leveyshaku kuvan vaaleita pikseleitä pitkin),
+     3) tilan merkki. Toinen toimii myös ilman alueita (oma pohjakuva, tunnistetut tilat). Kuva käsitellään vain
+     puhelimessa, ja vapaiden pikselien kartta pidetään muistissa pohjakuvan mukaan. */
+  const tilaKartat = new Map();   // planId -> { avain, w, h, lab }
+  function tilanKeskus(t) {
+    if (t.pos) return t.pos;
+    if (Array.isArray(t.alue) && t.alue.length > 2) return { x: t.alue.reduce((a, q) => a + q.x, 0) / t.alue.length, y: t.alue.reduce((a, q) => a + q.y, 0) / t.alue.length };
+    return null;
+  }
+  /* Tilakartta: jokainen pohjakuvan vaalea pikseli saa sen tilan, jonka nimeen siitä pääsee lyhintä
+     reittiä seiniä ylittämättä (leveyshaku kaikista tilojen nimistä yhtä aikaa). Ohuet viivat säilyvät,
+     koska pienennyksessä ruutu on tumma, jos yksikin sen pikseli on tumma. */
+  function tilaKartta(kerrosId, img, planId) {
+    const tilat = S.kohde.tilat.filter((t) => t.kerrosId === kerrosId && tilanKeskus(t));
+    if (!tilat.length || !img || !img.naturalWidth) return null;
+    const avain = tilat.map((t) => { const c = tilanKeskus(t); return t.id + ":" + c.x.toFixed(4) + "," + c.y.toFixed(4); }).join("|");
+    const vanha = planId && tilaKartat.get(planId);
+    if (vanha && vanha.avain === avain) return vanha;
+    const W0 = img.naturalWidth, H0 = img.naturalHeight, sk = Math.min(1, 3200 / Math.max(W0, H0));
+    const cw = Math.max(1, Math.round(W0 * sk)), ch = Math.max(1, Math.round(H0 * sk));
+    const f = Math.max(1, Math.ceil(Math.max(cw, ch) / 1600)), w = Math.floor(cw / f), h = Math.floor(ch / f);
+    let d;
+    try {
+      const c = document.createElement("canvas"); c.width = cw; c.height = ch;
+      const g = c.getContext("2d", { willReadFrequently: true }); g.fillStyle = "#fff"; g.fillRect(0, 0, cw, ch); g.drawImage(img, 0, 0, cw, ch);
+      d = g.getImageData(0, 0, cw, ch).data;
+    } catch (e) { return null; }
+    const raja = sk < 1 ? 215 : 200;
+    const vapaa = new Uint8Array(w * h).fill(1);
+    for (let y = 0; y < h * f; y++) {
+      const rivi = y * cw * 4, ty = ((y / f) | 0) * w;
+      for (let x = 0; x < w * f; x++) {
+        const j = rivi + x * 4;
+        if (d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114 <= raja) vapaa[ty + ((x / f) | 0)] = 0;
+      }
+    }
+    d = null;
+    const lab = new Int16Array(w * h).fill(-1), jono = new Int32Array(w * h);
+    let a = 0, b = 0;
+    const R = Math.max(4, Math.round(Math.max(w, h) * 0.012));
+    tilat.forEach((t, k) => {   // tilan nimi (tumma teksti) on aina tilan omaa aluetta
+      const c = tilanKeskus(t), cx = Math.round(c.x * (w - 1)), cy = Math.round(c.y * (h - 1));
+      for (let y = Math.max(0, cy - R); y <= Math.min(h - 1, cy + R); y++)
+        for (let x = Math.max(0, cx - R); x <= Math.min(w - 1, cx + R); x++) {
+          const i = y * w + x;
+          if (lab[i] < 0 && (x - cx) * (x - cx) + (y - cy) * (y - cy) <= R * R) { lab[i] = k; jono[b++] = i; }
+        }
+    });
+    while (a < b) {
+      const i = jono[a++], x = i % w, k = lab[i];
+      if (x > 0 && lab[i - 1] < 0 && vapaa[i - 1]) { lab[i - 1] = k; jono[b++] = i - 1; }
+      if (x < w - 1 && lab[i + 1] < 0 && vapaa[i + 1]) { lab[i + 1] = k; jono[b++] = i + 1; }
+      if (i >= w && lab[i - w] < 0 && vapaa[i - w]) { lab[i - w] = k; jono[b++] = i - w; }
+      if (i + w < w * h && lab[i + w] < 0 && vapaa[i + w]) { lab[i + w] = k; jono[b++] = i + w; }
+    }
+    const kartta = { avain, w, h, lab, tilat };
+    if (planId) tilaKartat.set(planId, kartta);
+    return kartta;
+  }
+  function tilaKuvasta(kerrosId, p, img, planId) {
+    const m = tilaKartta(kerrosId, img, planId);
+    if (!m) return null;
+    const { w, h, lab, tilat } = m, sx = Math.round(p.x * (w - 1)), sy = Math.round(p.y * (h - 1));
+    if (lab[sy * w + sx] >= 0) return tilat[lab[sy * w + sx]];
+    // Viivan päällä tai suljetun kalusteen sisällä: lähin tilaan kuuluva kohta (enintään 2 % kuvan leveydestä)
+    const rmax = Math.max(6, Math.round(Math.max(w, h) * 0.02));
+    let paras = null, pd = Infinity;
+    for (let y = Math.max(0, sy - rmax); y <= Math.min(h - 1, sy + rmax); y++)
+      for (let x = Math.max(0, sx - rmax); x <= Math.min(w - 1, sx + rmax); x++) {
+        const k = lab[y * w + x];
+        if (k < 0) continue;
+        const dd = (x - sx) * (x - sx) + (y - sy) * (y - sy);
+        if (dd < pd && dd <= rmax * rmax) { pd = dd; paras = k; }
+      }
+    return paras === null ? null : tilat[paras];
+  }
+  /* Lasketaan tilakartta valmiiksi, kun pohjakuva on näkyvissä, jotta ensimmäinen napautus on heti valmis */
+  function esilaskeTilat(kerrosId, img) {
+    const ker = Model.kerros(kerrosId);
+    if (!img || !ker) return;
+    const tee = () => setTimeout(() => { try { if (img.isConnected) tilaKartta(kerrosId, img, ker.planId); } catch (e) { /* napautus laskee uudelleen */ } }, 300);
+    if (img.complete && img.naturalWidth) tee(); else img.addEventListener("load", tee, { once: true });
+  }
+  /* Tila napautuskohdassa. opts.pin = napautetun tilamerkin tila (merkki voi ulottua naapuritilan puolelle,
+     joten tilan alue voittaa sen). img = näkyvä pohjakuva, planId välimuistia varten. */
+  function tilaKohdassa(kerrosId, p, img, opts) {
+    opts = opts || {};
+    if (!p) return null;
+    const alue = tilaPisteessa(kerrosId, p);
+    if (alue) return alue;
+    // Tilakartta ennen merkkiä: merkki on sormen kokoinen ja voi ulottua seinän yli naapuritilaan
+    const ker = Model.kerros(kerrosId), kuvasta = tilaKuvasta(kerrosId, p, img, ker && ker.planId);
+    if (kuvasta) return kuvasta;
+    return opts.pin ? Model.tila(opts.pin) || null : null;
   }
 
   /* opts: noPart (ei rakenneosaa), title, hint, mirExcept (mittalaite, jonka vanha merkki piilotetaan) */
@@ -796,14 +900,13 @@
         const p = relPos(e, plan.querySelector("img"));
         s.piste = { x: p.x, y: p.y };
         // Tilan merkin napautus valitsee tilan; muuten lähin tilamerkki, jos tila on vielä valitsematta
-        const rp = e.target.closest("[data-room]"), alueella = tilaPisteessa(s.kerrosId, p);
-        if (rp) s.tilaId = rp.dataset.room;
-        else if (alueella) s.tilaId = alueella.id;         // tilan alue (lähtötiedoista): mikä tahansa kohta tilassa
+        // Mikä tahansa kohta tilassa: alue, tilan merkki tai pohjakuvasta seiniä myöten lähin tilan nimi (K3.11)
+        const rp = e.target.closest("[data-room]"), osui = tilaKohdassa(s.kerrosId, p, plan.querySelector("img"), { pin: rp && rp.dataset.room });
+        if (osui) s.tilaId = osui.id;
         else {
           const kk = Model.kerros(s.kerrosId), near = k.tilat.filter((t) => t.kerrosId === s.kerrosId && t.pos)
             .map((t) => ({ t, d: Math.hypot(t.pos.x - p.x, (t.pos.y - p.y) * ((kk && kk.h && kk.w) ? kk.h / kk.w : 1)) })).sort((a, b) => a.d - b.d);
-          if (near[0] && near[0].d < 0.04 && !s.tilaId) s.tilaId = near[0].t.id;
-          else if (!s.tilaId) {
+          if (!s.tilaId) {
             // Kohta tunnistamattomassa tilassa tai merkintöjen ulkopuolella: kysytään heti, mikä tila on
             paint();
             el.parentNode.style.display = "none";
@@ -896,5 +999,5 @@
     });
   }
 
-  window.Plan = { rajaus, merkitse, merkinnatSvg, MW, tilaPisteessa, sisalla, view, locationSheet, kysyTila, luoTila, asetaPohja, detectRooms, searchRooms, recentRooms, roomActions, pinsHtml, detectRooms, reviewRooms, confirmRoom };
+  window.Plan = { rajaus, merkitse, merkinnatSvg, MW, tilaPisteessa, tilaKohdassa, esilaskeTilat, sisalla, view, locationSheet, kysyTila, luoTila, asetaPohja, detectRooms, searchRooms, recentRooms, roomActions, pinsHtml, detectRooms, reviewRooms, confirmRoom };
 })();

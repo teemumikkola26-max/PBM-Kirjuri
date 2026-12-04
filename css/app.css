@@ -421,7 +421,8 @@ input.flag{border:2px solid #c9771d !important;background:#fff4e5}
 .zoomable.zoomed{touch-action:none}
 .zinner{position:relative;transform-origin:0 0;will-change:transform}
 .zinner .pin{transform:translate(-50%,-50%) scale(calc(1 / var(--z, 1)))}
-.zctl{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:5px;z-index:3}
+.zctl{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:5px;z-index:3;pointer-events:none}
+.zctl button{pointer-events:auto}   /* K3.11: vain painike sieppaa napautuksen, ei koko palkki */
 .zctl button{width:38px;height:38px;border-radius:9px;border:1px solid var(--line-strong);background:rgba(255,255,255,.94);color:var(--ink);font-size:21px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 1px 3px rgba(0,0,0,.12)}
 .zctl button svg.i{width:19px;height:19px}
 .zoomable.zfull{position:fixed;inset:0;z-index:60;border:none;border-radius:0;display:flex;align-items:center;justify-content:center;background:#fff}
@@ -991,7 +992,8 @@ table.mittarit th,table.mittarit td{text-align:left;padding:4px 6px;border-botto
 .u-paa-ik .i{width:30px;height:30px;stroke:#fff}
 .u-paa .grow{display:flex;flex-direction:column}
 .u-paa-t{font-size:20px;font-weight:700}.u-paa-s{font-size:15px}
-.u-pk-ots{font-size:18px;margin:0 0 10px}
+.u-pk-ots{font-size:18px;margin:0 0 10px;display:flex;align-items:center;gap:6px;min-height:36px}
+.u-pk-ots .zctl{position:static;margin-left:auto;pointer-events:auto}   /* K3.11: koko näytön painike otsikkorivillä */
 .u-tabs{display:flex;gap:4px;background:#eeece5;padding:4px;border-radius:12px;margin-bottom:10px}
 .u-tab{flex:1;min-height:44px;border:0;border-radius:9px;background:transparent;font-size:15px;cursor:pointer}
 .u-tab[aria-selected=true]{background:var(--brand);color:#fff;font-weight:700}
@@ -999,6 +1001,9 @@ table.mittarit th,table.mittarit td{text-align:left;padding:4px 6px;border-botto
 .u-plan .zctl{flex-direction:row;top:auto;bottom:6px;right:6px}
 .u-plan .zctl button{width:34px;height:34px;font-size:19px}
 .u-plan.zfull .zctl{top:calc(env(safe-area-inset-top) + 10px);bottom:auto;right:10px}
+/* K3.11: koko näytössä kohdesivun rajaus (inline aspect-ratio ja marginaalit) ei saa pienentää näkymää */
+.u-plan.zfull{aspect-ratio:auto !important;overflow:hidden}
+.u-plan.zfull .zinner{width:auto !important;margin:0 !important}
 .u-pk-vihje{margin:8px 0 10px}
 .u-eipohjaa{border:1px dashed var(--line-strong);border-radius:10px;padding:14px;display:flex;flex-direction:column;align-items:flex-start;gap:10px}
 .u-eipohjaa .u-sub{margin:0}
@@ -1058,7 +1063,7 @@ a.row.u-kal,a.row.u-lt{background:var(--raised);border:1px solid var(--line);bor
 .u-lt-sis .u-lt-aiemmat .card-b{padding:0}
 .u-pk-ker{font-weight:600;color:var(--muted)}
 .u-plan.u-rajattu{overflow:hidden}
-.u-plan .zctl{top:6px;right:6px}
+.u-plan .zctl{top:6px;bottom:auto;right:6px}
 .u-plan .zctl button{width:36px;height:36px}
 .u-plan .pin.room{font-size:9px;padding:1px 3px;border-width:1px;border-radius:4px;border-style:solid;background-color:rgba(255,255,255,.92)}
 .u-plan .pin.room.st-none{border:1px solid var(--none-line)}
