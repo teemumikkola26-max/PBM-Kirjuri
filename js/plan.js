@@ -415,7 +415,8 @@
     return '<span class="st ' + d.cls + '">' + d.l + "</span>";
   }
 
-  function roomActions(t) {
+  /* p = napautettu kohta (K3.16): kirjaus tulee siihen kohtaan, ei tilan keskelle */
+  function roomActions(t, p) {
     const k = S.kohde;
     const st = Model.tilaStatus(t);
     const kerros = Model.kerros(t.kerrosId);
@@ -437,7 +438,7 @@
       "</div>",
       (el, close) => {
         const on = (a, fn) => { const b = el.querySelector('[data-a="' + a + '"]'); if (b) b.addEventListener("click", fn); };
-        on("kuva", () => { close(); location.hash = "#/k/" + k.id + "/kuvaus?tila=" + t.id; });
+        on("kuva", () => { close(); location.hash = "#/k/" + k.id + "/kuvaus?tila=" + t.id + (p ? "&kerros=" + t.kerrosId + "&px=" + p.x.toFixed(4) + "&py=" + p.y.toFixed(4) : ""); });
         on("ok", async () => { t.merkinta = { tila: "tarkastettu", aika: Date.now() }; await Model.saveKohde(); close(); App.render(); });
         on("eip", async () => {
           close();
@@ -471,6 +472,23 @@
           k.suunnitelma.forEach((p) => { if (p.tilaId === t.id) p.tilaId = null; });
           await Model.saveKohde(); App.render();
         });
+      });
+  }
+
+  /* Pohjakuvan kohta, jossa ei ole tilaa (K3.16, Teemu 7.12.2026: pohjakuvaan pitää voida merkitä ilman tiloja) */
+  function kohtaToiminnot(kerros, p) {
+    const k = S.kohde, xy = "&kerros=" + kerros.id + "&px=" + p.x.toFixed(4) + "&py=" + p.y.toFixed(4);
+    const lahin = k.tilat.filter((t) => t.kerrosId === kerros.id && t.pos).map((t) => ({ t, d: Math.hypot(t.pos.x - p.x, t.pos.y - p.y) })).sort((a, b) => a.d - b.d).slice(0, 4).map((x) => x.t);
+    sheet("<h3>Tähän kohtaan</h3>" + '<p class="hint" style="margin-top:-4px">Kohdassa ei ole tilaa.</p>' +
+      '<div style="display:flex;flex-direction:column;gap:8px">' +
+      '<button class="btn btn-primary" data-a="kuva">' + icon("cam") + "Kuva + sanelu tähän kohtaan</button>" +
+      '<button class="btn" data-a="lk">' + icon("pin") + "Lämpökuva tästä kohdasta (LK)</button>" +
+      '<button class="btn" data-a="tila">' + icon("plus") + "Lisää tila tähän</button>" +
+      '<button class="btn" data-close>Peruuta</button></div>',
+      (el, close) => {
+        el.querySelector('[data-a="kuva"]').addEventListener("click", () => { close(); location.hash = "#/k/" + k.id + "/kuvaus?" + xy.slice(1); });
+        el.querySelector('[data-a="lk"]').addEventListener("click", () => { close(); location.hash = "#/k/" + k.id + "/lampo?" + xy.slice(1); });
+        el.querySelector('[data-a="tila"]').addEventListener("click", async () => { close(); const t = await kysyTila(p, kerros.id, lahin); if (t) { if (!t.pos) { t.pos = { x: p.x, y: p.y }; await Model.saveKohde(); } App.render(); } });
       });
   }
 
@@ -536,12 +554,12 @@
         out += '<button class="pin room ' + st.cls + (many ? " sm" : "") + (opts.sel === t.id ? " sel" : "") + (t.tunnistus && !t.tunnistus.vahvistettu ? " unconf" : "") + '" data-room="' + t.id + '" style="left:' + (t.pos.x * 100) + "%;top:" + (t.pos.y * 100) + '%" aria-label="' + esc(Model.tilaNimi(t) + ", " + st.l) + '">' + esc(lbl) + "</button>";
       });
     }
-    S.havainnot.filter((h) => h.sijainti && h.sijainti.piste && h.sijainti.kerrosId === kerrosId && h.id !== opts.except).forEach((h) => {
+    if (!opts.noObs) S.havainnot.filter((h) => h.sijainti && h.sijainti.piste && h.sijainti.kerrosId === kerrosId && h.id !== opts.except).forEach((h) => {
       const p = h.sijainti.piste;
       out += '<button class="pin ' + App.pinClass(h) + '" data-obs="' + h.id + '" style="left:' + (p.x * 100) + "%;top:" + (p.y * 100) + '%' + (opts.dim ? ";opacity:.45" : "") + '" aria-label="Havainto ' + nro(h) + '">' + UI.nroLyhyt(h) + "</button>";
     });
     // Kirjaukset ilman merkittyä kohtaa: arvioitu sijainti tilan kohdalla (katkoviiva = tarkistamatta)
-    if (!opts.noArvio) {
+    if (!opts.noArvio && !opts.noObs) {
       const tilassa = {};
       S.havainnot.filter((h) => h.sijainti && !h.sijainti.piste && h.sijainti.tilaId && h.sijainti.kerrosId === kerrosId && h.id !== opts.except).forEach((h) => {
         const t = Model.tila(h.sijainti.tilaId);
@@ -552,8 +570,24 @@
         out += '<button class="pin arvio ' + App.pinClass(h) + '" data-obs="' + h.id + '" style="left:' + (x * 100) + "%;top:" + (y * 100) + '%' + (opts.dim ? ";opacity:.45" : "") + '" aria-label="Kirjaus ' + nro(h) + ', kohta arvioitu tilasta">' + UI.nroLyhyt(h) + "</button>";
       });
     }
+    // K3.14: saman kohteen muiden tutkimusten kirjaukset harmaina (napautus: tiedot ja uusi kirjaus samaan kohtaan)
+    if (!opts.dim && !opts.noMuut && (S.muutHavainnot || []).length) {
+      const tilassa = {};
+      S.muutHavainnot.filter((h) => h.sijainti && h.sijainti.kerrosId === kerrosId && (h.sijainti.piste || h.sijainti.tilaId)).forEach((h) => {
+        let p = h.sijainti.piste;
+        if (!p) {
+          const t = Model.tila(h.sijainti.tilaId);
+          if (!t || !t.pos) return;
+          const i = tilassa[t.id] = (tilassa[t.id] || 0) + 1, a = i * 1.1 + 0.5, r = 0.03 + 0.006 * i;
+          p = { x: Math.min(0.99, Math.max(0.01, t.pos.x + Math.cos(a) * r)), y: Math.min(0.99, Math.max(0.01, t.pos.y + Math.sin(a) * r * 1.4)) };
+        }
+        out += '<button class="pin muu" data-muu="' + h.id + '" style="left:' + (p.x * 100) + "%;top:" + (p.y * 100) + '%" aria-label="Aiemman tutkimuksen kirjaus ' + nro(h) + '">' + UI.nroLyhyt(h) + "</button>";
+      });
+    }
     // olosuhdeseurannan mittalaitteet
     if (window.Seuranta && !opts.noMir) out += Seuranta.pinsHtml(kerrosId, { dim: opts.dim, except: opts.mirExcept });
+    // K3.16: lämpökuvauksen LK-merkinnät nuolineen
+    if (window.Lampokuvat && !opts.noLk) out += Lampokuvat.pinsHtml(kerrosId, { dim: opts.dim });
     return out;
   }
 
@@ -582,7 +616,8 @@
       body =
         (kerros.planId
           ? '<div class="plan-wrap' + (placingRoom ? " placing" : "") + '" data-plan><img src="' + Model.url(kerros.planId) + '" alt="Pohjapiirros: ' + esc(kerros.nimi) + '" draggable="false">' + merkinnatSvg(kerros) + pinsHtml(kerros.id) + "</div>" +
-            '<button class="btn btn-block" data-a="markup" style="margin-top:10px">' + icon("edit") + "Piirrä ja merkitse" + ((kerros.merkinnat || []).length ? " (" + kerros.merkinnat.length + ")" : "") + "</button>" +
+            '<div class="row-btns" style="margin-top:10px"><button class="btn" data-a="markup">' + icon("edit") + "Piirrä ja merkitse" + ((kerros.merkinnat || []).length ? " (" + kerros.merkinnat.length + ")" : "") + "</button>" +
+            '<a class="btn" href="#/k/' + k.id + "/lampo?kerros=" + kerros.id + '">' + icon("pin") + "Lämpökuvat (LK)" + (window.Lampokuvat && Lampokuvat.list().filter((x) => x.kerrosId === kerros.id).length ? " · " + Lampokuvat.list().filter((x) => x.kerrosId === kerros.id).length : "") + "</a></div>" +
             (placingRoom ? '<div class="alert" style="margin-top:10px">' + icon("pin") + "<div>Napauta tilan " + esc(Model.tilaNimi(Model.tila(placingRoom))) + ' kohtaa. <button class="link" data-a="cancelPlace">Peruuta</button></div></div>' : "")
           : '<section class="card"><div class="empty">Ei pohjakuvaa.<br><br><button class="btn" data-a="setPlan">' + icon("image") + "Lisää pohjakuva (kuva tai PDF)</button></div></section>") +
         '<div class="legend">' + Object.keys(M.TILASTATUS).map((s) => '<div><span class="st ' + M.TILASTATUS[s].cls + '" style="width:22px;height:16px;padding:0;border-radius:3px"></span>' + M.TILASTATUS[s].l + "</div>").join("") + "</div>" +
@@ -613,6 +648,8 @@
 
     root.onclick = async (e) => {
       const room = e.target.closest("[data-room]");
+      const muu = e.target.closest("[data-muu]");
+      if (muu) { const h = Model.havaintoKaikista(muu.dataset.muu); if (h && window.Tutkimukset) Tutkimukset.muuKirjaus(h); return; }
       const obs = e.target.closest("[data-obs]");
       const mir = e.target.closest("[data-mir]");
       const planEl = e.target.closest("[data-plan]");
@@ -621,13 +658,16 @@
         if (t) { t.pos = relPos(e, planEl.querySelector("img")); await Model.saveKohde(); }
         placingRoom = null; App.render(); return;
       }
+      const lkPin = e.target.closest("[data-lk]");
+      if (lkPin) { location.hash = "#/k/" + k.id + "/lampo?kerros=" + kerros.id + "&lk=" + lkPin.dataset.lk; return; }
       if (room) { roomActions(Model.tila(room.dataset.room)); return; }
       if (obs) { obsPopup(Model.havainto(obs.dataset.obs)); return; }
       if (mir) { location.hash = "#/k/" + k.id + "/seuranta/" + mir.dataset.mir; return; }
       // K3.11: napautus mihin tahansa kohtaan tilassa avaa tilan toiminnot (ei tarvitse osua tilan merkkiin)
+      // K3.16: kohta ilman tilaa (pohja ilman tiloja, piha, julkisivu): kirjaus, lämpökuva tai uusi tila tähän
       if (planEl && kerros && !e.target.closest(".zctl, button, [data-a]")) {
-        const img = planEl.querySelector("img"), t = tilaKohdassa(kerros.id, relPos(e, img), img);
-        if (t) roomActions(t);
+        const img = planEl.querySelector("img"), p = relPos(e, img), t = tilaKohdassa(kerros.id, p, img);
+        if (t) roomActions(t, p); else kohtaToiminnot(kerros, p);
         return;
       }
       const b = e.target.closest("[data-a]");
@@ -926,6 +966,7 @@
         if (s.tilaId === t.id) { s.tilaId = null; }
         else {
           if (t.kerrosId !== s.kerrosId) { s.kerrosId = t.kerrosId; s.piste = null; }
+          else if (s.piste && s.tilaId && s.tilaId !== t.id) s.piste = null;   // K3.16: edellisen tilan kohta ei osu uuteen tilaan
           s.tilaId = t.id; focusNext = true; query = "";
         }
       } else if (b.dataset.r) {

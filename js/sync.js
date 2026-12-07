@@ -18,8 +18,14 @@
 (function () {
   "use strict";
   const { S, Model } = App;
-  const ARRAYS = { kerros: "kerrokset", tila: "tilat", kohta: "suunnitelma", mir: "seuranta", yleiskuva: "yleiskuvat", muistiinpano: "muistiinpanot" };
-  const LOCAL_ONLY = ["paikannus", "kalusto", "kerrokset", "tilat", "suunnitelma", "seuranta", "kuntoarvio", "akk", "muistiinpanot", "muisti", "viimeisin", "seuraavaNro", "updated", "viety", "pilvi", "avattu", "__uusiPdf"];
+  const ARRAYS = { kerros: "kerrokset", tila: "tilat", kohta: "suunnitelma", mir: "seuranta", yleiskuva: "yleiskuvat", muistiinpano: "muistiinpanot", tutkimus: "tutkimukset", lk: "lampokuvat" };
+  // K3.14: tutkimuksen tiedot (raportti, päivä, katselmus …) kulkevat tutkimusriveillä; aktiivinen tutkimus on puhelinkohtainen
+  const TUTKIMUS = window.Tutkimukset ? Tutkimukset.SKALAARIT : [];
+  const LOCAL_ONLY = ["paikannus", "kalusto", "kerrokset", "tilat", "suunnitelma", "seuranta", "kuntoarvio", "akk", "muistiinpanot", "muisti", "viimeisin", "seuraavaNro", "updated", "viety", "pilvi", "avattu", "__uusiPdf",
+    "tutkimukset", "tutkimusId", "_sk", "_muut", "lampokuvat"].concat(TUTKIMUS);
+  const T = () => window.Tutkimukset;
+  /* Yhteinen muoto (kaikki tutkimukset) pilveä varten; puhelimen työmuoto ei muutu */
+  const yhteinen = (k) => (T() ? T().kanoninen(k) : k);
   const P = () => Cloud.palvelu;
   const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf", "audio/webm": "webm", "audio/mp4": "m4a", "audio/ogg": "ogg" };
   const tiedostonimi = (f) => f.id + "." + (EXT[(f.type || (f.blob && f.blob.type) || "").split(";")[0]] || "bin");
@@ -64,7 +70,8 @@
 
   /* Rivit -> kohteen rakenteet (järjestys _j:n mukaan) */
   function applyRow(k, havainnot, laji, id, data, deleted) {
-    if (laji === "kohde") { if (!deleted) Object.keys(data).forEach((x) => { if (!LOCAL_ONLY.includes(x)) k[x] = data[x]; }); return; }
+    // Vanhan version kohderivi (ennen K3.14): tutkimuksen tiedot ovat kohderivillä, kun tutkimusrivejä ei ole
+    if (laji === "kohde") { if (!deleted) Object.keys(data).forEach((x) => { if (!LOCAL_ONLY.includes(x) || (TUTKIMUS.includes(x) && !(k.tutkimukset || []).length)) k[x] = data[x]; }); return; }
     if (ARRAYS[laji]) {
       const arr = k[ARRAYS[laji]] = k[ARRAYS[laji]] || [];
       const i = arr.findIndex((x) => x.id === id);
@@ -98,8 +105,21 @@
     let k = open ? S.kohde : await DB.get("kohteet", kid);
     if (!k) return;
     const m = await meta(kid);
-    let havainnot = open ? S.havainnot : await DB.byKohde("havainnot", kid);
+    // K3.14: synkronoidaan kaikki tutkimukset (yhteinen muoto), lopuksi takaisin puhelimen työmuotoon
+    const kTyo = k, aktiivinen = k.tutkimusId;
+    k = yhteinen(kTyo);
+    let havainnot = open ? S.havainnot.concat(S.muutHavainnot || []) : await DB.byKohde("havainnot", kid);
     const tied = await DB.byKohde("tiedostot", kid);
+    const tallennaKohde = async () => {
+      const w = JSON.parse(JSON.stringify(k));
+      w.tutkimusId = aktiivinen;
+      if (T()) T().jaa(w);
+      if (open && S.kohde === kTyo) {
+        Object.keys(kTyo).forEach((x) => delete kTyo[x]);
+        Object.assign(kTyo, w);
+        await DB.put("kohteet", kTyo);
+      } else await DB.put("kohteet", w);
+    };
 
     // 1) Haku: muiden muutokset kursorista lähtien (palvelu limittää minuutin)
     const remote = await P().muutokset(kid, m.cursor);
@@ -131,14 +151,15 @@
       if (oma) { const h = havainnot.find((x) => x.id === r.id); if (h) { h.ristiriita = oma; h.updated = Date.now(); } }
     });
     if (muuttui) {
-      if (open) S.havainnot.sort((a, b) => (a.created || 0) - (b.created || 0));
-      await DB.put("kohteet", k);
+      havainnot.sort((a, b) => (a.created || 0) - (b.created || 0));
+      await tallennaKohde();
+      if (open && S.kohde === kTyo) [S.havainnot, S.muutHavainnot] = T() ? T().jaaHavainnot(havainnot, kTyo) : [havainnot, []];
       for (const h of havainnot) await DB.put("havainnot", h);
       const ids = new Set(havainnot.map((h) => h.id));
       for (const h of await DB.byKohde("havainnot", kid)) if (!ids.has(h.id)) await DB.del("havainnot", h.id);
     }
     // Kohteen kansio kirjastossa: nimetään kerran luettavaksi (näkyy toimistolla SharePointissa)
-    if (!k.kansio) { k.kansio = turvallinen(k.nimi) + "_" + String(k.id).slice(-6); await DB.put("kohteet", k); }
+    if (!k.kansio) { k.kansio = turvallinen(k.nimi) + "_" + String(k.id).slice(-6); await tallennaKohde(); }
     local = toRows(k, havainnot, tied);
 
     // 2) Kuvat ja muut tiedostot: lähetetään puuttuvat (kerran)
@@ -177,9 +198,9 @@
     const k = S.kohde && S.kohde.id === kid ? S.kohde : await DB.get("kohteet", kid);
     if (!k) return 0;
     const m = await meta(kid);
-    const hv = S.kohde && S.kohde.id === kid ? S.havainnot : await DB.byKohde("havainnot", kid);
+    const hv = S.kohde && S.kohde.id === kid ? S.havainnot.concat(S.muutHavainnot || []) : await DB.byKohde("havainnot", kid);
     const tied = await DB.byKohde("tiedostot", kid);
-    const rows = toRows(k, hv, tied);
+    const rows = toRows(yhteinen(k), hv, tied);
     let n = Object.entries(rows).filter(([key, d]) => !(key.startsWith("tiedosto:") && m.hashes[key]) && m.hashes[key] !== hash(stable(d))).length;
     n += Object.keys(m.hashes).filter((key) => !rows[key] && m.hashes[key] !== "DEL" && !key.startsWith("tiedosto:")).length;
     n += tied.filter((f) => !m.files[f.id]).length;
@@ -294,7 +315,7 @@
     paivitaNakyma() {},
     _test: { toRows, applyRow, stable, hash, async diff(kid) {
       const k = await DB.get("kohteet", kid), m = await meta(kid);
-      const rows = toRows(k, await DB.byKohde("havainnot", kid), await DB.byKohde("tiedostot", kid));
+      const rows = toRows(yhteinen(k), await DB.byKohde("havainnot", kid), await DB.byKohde("tiedostot", kid));
       return Object.keys(rows).filter((key) => m.hashes[key] !== hash(stable(rows[key]))).map((key) => [key, JSON.stringify(rows[key]).slice(0, 300)]);
     } }
   };

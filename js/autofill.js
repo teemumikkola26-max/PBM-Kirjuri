@@ -288,9 +288,14 @@
       .replace(new RegExp("(^| )\\d+(?: \\d+)? ?" + YKS + "(?= |$)", "gu"), "$1# ")
       .replace(new RegExp("(^| )" + MITTASANA + "(?: (?:on|oli|noin|n|yli|alle))? \\d+(?: \\d+)?(?= |$)", "gu"), "$1# ");
   }
+  /* Vertailukohta ei ole kirjauksen tila (Teemu 4.12.2026, Ylikylä: "käytävään päin … käytävään nähden"
+     vei paine-eromittauksen käytävään). Peitetään "X päin", "X nähden" ja "verrattuna/suhteessa X". */
+  const peitaVertailu = (t) => t
+    .replace(/(^| )[^ ]+ (?:päin|nähden)(?= |$)/gu, "$1# ")
+    .replace(/(^| )(?:verrattuna|suhteessa) [^ ]+(?= |$)/gu, "$1# ");
   function detectRoom(t, kerrosId) {
     const k = S.kohde;
-    t = peitaMitat(t);
+    t = peitaVertailu(peitaMitat(t));
     // 1) Olemassa oleva tila tunnuksen tai nimen perusteella ("K03", "keittiössä")
     let best = null;
     const esc2 = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -369,7 +374,8 @@
     const m = M.menetelma(h.menetelma);
     const f = m.kentat.find((x) => x.k === "tunnus" && x.t === "text");
     if (!f || (h.kentat.tunnus && !(h.auto && h.auto.tunnus)) || !paalla("tunnus")) return false;
-    const used = S.havainnot.filter((x) => x.id !== h.id && x.menetelma === h.menetelma && x.kentat && x.kentat.tunnus).map((x) => String(x.kentat.tunnus));
+    // K3.14: tunnukset jatkuvat koko kohteessa (myös muiden tutkimusten kirjaukset), esim. RA1–RA4, seuraava RA5
+    const used = S.havainnot.concat(S.muutHavainnot || []).filter((x) => x.id !== h.id && x.menetelma === h.menetelma && x.kentat && x.kentat.tunnus).map((x) => String(x.kentat.tunnus));
     // Näytetyypin oma etuliite (MIK, VOC, AS …) ensin; numerointi etuliitteittäin
     const tf = m.kentat.find((x) => x.etuliitteet && h.kentat[x.k]);
     const tyyppiPrefix = tf ? tf.etuliitteet[h.kentat[tf.k]] || null : null;
@@ -494,6 +500,8 @@
     if (autoTunnus(h)) changes.push({ kentta: "tunnus", arvo: h.kentat.tunnus });
     // Menetelmän kentät sanelusta (mittalaite, lukemat, kerrokset ...)
     if (window.FieldFill && h.menetelma && af.kentat) FieldFill.apply(h).forEach((c) => changes.push(c));
+    // K3.16: lämpökuvauskirjaus: kuvausolosuhteet LK-näkymästä ja LK-tunnukset sanelusta
+    if (window.Lampokuvat && h.menetelma === "lampokuvaus") Lampokuvat.taytaHavainto(h).forEach((c) => changes.push(c));
     // Näytetyyppi voi tulla vasta kentistä: tunnuksen etuliite sen mukaan (MIK1 -> MIKI1)
     if (h.menetelma && autoTunnus(h) && !changes.some((c) => c.kentta === "tunnus")) changes.push({ kentta: "tunnus", arvo: h.kentat.tunnus });
     return changes;

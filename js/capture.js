@@ -64,6 +64,15 @@
     if (!h) {
       h = newObservation({ menetelma: q.menetelma, suunnitelmaId: q.kohta, tilaId: q.tila, kerrosId: q.kerros, kaOsa: q.kaosa, akkOsa: q.akkosa });
       if (q.avaus && h.menetelma === "nayte") h.kentat.avaus = q.avaus;      // näyte rakenneavauksesta
+      // K3.16: pohjakuvan napautuskohta (kohdesivu, pohjakuva): kirjaus tähän kohtaan, myös ilman tilaa
+      if (q.px != null && q.py != null && !isNaN(+q.px) && !isNaN(+q.py) && q.kerros) {
+        h.sijainti.kerrosId = q.kerros; h.sijainti.tilaId = q.tila || null;
+        h.sijainti.piste = { x: Math.min(1, Math.max(0, +q.px)), y: Math.min(1, Math.max(0, +q.py)) };
+        h.auto = Object.assign({}, h.auto); delete h.auto.tila; h.auto.piste = "napautus";
+      }
+      // K3.14: aiemman tutkimuksen kirjauksen kohta (pohjakuvan harmaa merkki): sama sijainti, ei linkkiä toiseen raporttiin
+      const paikka = q.paikka && Model.havaintoKaikista && Model.havaintoKaikista(q.paikka);
+      if (paikka && paikka.sijainti) { h.sijainti = JSON.parse(JSON.stringify(paikka.sijainti)); h.auto = Object.assign({}, h.auto); delete h.auto.tila; }
       // Alimenetelmä: koko sijainti (myös pohjakuvan piste ja rakenneosa) toiselta havainnolta
       const emo = q.emo && Model.havainto(q.emo);
       if (emo) { h.emo = emo.id; h.sijainti = JSON.parse(JSON.stringify(emo.sijainti)); if (!h.suunnitelmaId && emo.kaOsa) h.kaOsa = emo.kaOsa; }
@@ -118,6 +127,7 @@
        Ehdotus ei kiinnitä seurantaa; vain tutkijan oma valinta kiinnittää. */
     function ehdotaTila() {
       if (!window.Paikannus) return false;
+      if (h.auto && h.auto.piste === "napautus") return false;   // tutkija napautti kohdan pohjakuvasta
       const a = h.auto && h.auto.tila;
       if (h.sijainti.tilaId && a !== "seuranta") return false;
       if (a === "seuranta" && mode === "hav" && h.kuvat.length) return false;
@@ -140,9 +150,11 @@
       const t = h.sijainti.tilaId && Model.tila(h.sijainti.tilaId);
       const ker = Model.kerros(h.sijainti.kerrosId);
       const src = h.auto && h.auto.tila;
-      $("[data-loc]").innerHTML = t ? esc(Model.tilaNimi(t)) + (SRC[src] ? ' <span class="mp-tag">' + SRC[src] + "</span>" : src === true ? ' <span class="mp-tag">edellinen</span>' : "") : "Valitse tila";
-      $("[data-locsub]").textContent = [S.kohde.kerrokset.length > 1 && ker ? ker.nimi : "", h.sijainti.rakenneosa, h.sijainti.piste ? "kohta merkitty" : ""].filter(Boolean).join(" · ");
-      $(".loc-chip").classList.toggle("missing", !t);
+      // K3.16: kohta pohjakuvassa ilman tilaa (kerroksessa ei tiloja): sijainti on kunnossa
+      const vainKohta = !t && h.sijainti.piste && !S.kohde.tilat.some((x) => x.kerrosId === h.sijainti.kerrosId);
+      $("[data-loc]").innerHTML = t ? esc(Model.tilaNimi(t)) + (SRC[src] ? ' <span class="mp-tag">' + SRC[src] + "</span>" : src === true ? ' <span class="mp-tag">edellinen</span>' : "") : h.sijainti.piste ? "Kohta pohjakuvassa" : "Valitse tila";
+      $("[data-locsub]").textContent = [S.kohde.kerrokset.length > 1 && ker ? ker.nimi : "", h.sijainti.rakenneosa, h.sijainti.piste && t ? "kohta merkitty" : !t && h.sijainti.piste && !vainKohta ? "tila valitsematta" : ""].filter(Boolean).join(" · ");
+      $(".loc-chip").classList.toggle("missing", !t && !vainKohta);
       paintEhd();
       paintReq();
     }

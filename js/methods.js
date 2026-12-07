@@ -163,7 +163,8 @@
   ];
 
   /* Menetelmäkohtaiset lisätiedot, joita taulukossa ei ole */
-  const VERSIOT = { pintakosteus: 2, rh: 4, nayte: 4, merkkiaine: 2, lampokuvaus: 2, paine: 2, mtk: 2, asuntokauppa: 2 };
+  // K3.16: lampokuvaus 3 (kenttä Lämpökuvat), sisailma 2 (K3.15:n absoluuttinen kosteus myös aiempiin asennuksiin)
+  const VERSIOT = { pintakosteus: 2, rh: 4, nayte: 4, merkkiaine: 2, lampokuvaus: 3, paine: 2, mtk: 2, asuntokauppa: 2, sisailma: 2 };
   const MENETELMA_LISA = {
     nayte: { tulosVapaa: true },
     mtk: { lomake: true, laskenta: "asunto", sisaltaa: ["pintakosteus", "aisti"] },

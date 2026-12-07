@@ -49,6 +49,7 @@
 
     if (window.Kuntoarvio) Kuntoarvio.puutteet().forEach((x) => out.push(x));
     if (window.AKK) AKK.puutteet().forEach((x) => out.push(x));
+    if (window.Lampokuvat) Lampokuvat.puutteet().forEach((x) => out.push(x));
     (k.seuranta || []).forEach((x) => {
       const puuttuu = Seuranta.puutteet(x);
       if (!puuttuu.length || puuttuu.length === 4) return;   // täysin tyhjä luonnos ei ole puute
@@ -72,7 +73,9 @@
     const out = [];
     const lisaa = (key, l, tyyppi, f) => { if (!ohi.has(key)) out.push({ key, l, tyyppi, f }); };
     if (!h.kuvat.length && !h.sanelu && !(h.aanitteet || []).length) lisaa("kuva", "kuva tai sanelu", "kuva");
-    if (!h.sijainti || !h.sijainti.tilaId) lisaa("tila", "tila", "tila");
+    // K3.16: kerroksessa ei ole tiloja ja kohta on merkitty pohjakuvaan: kohta riittää sijainniksi
+    const vainKohta = h.sijainti && h.sijainti.piste && h.sijainti.kerrosId && !(k.tilat || []).some((t) => t.kerrosId === h.sijainti.kerrosId);
+    if ((!h.sijainti || !h.sijainti.tilaId) && !vainKohta) lisaa("tila", "tila", "tila");
     if (!h.menetelma) lisaa("menetelma", "menetelmä", "menetelma");
     // K3.6: tulosta (Poikkeama / Ei huomautettavaa) ei enää kysytä
     M.kentat(h).forEach((f) => {
@@ -111,6 +114,7 @@
     if (n("kuntoarvio")) parts.push("kuntoarvio kesken");
     if (n("akk")) parts.push("kuntotarkastus kesken");
     if (n("seuranta")) parts.push(n("seuranta") + (n("seuranta") === 1 ? " mittalaitteelta" : " mittalaitteelta") + " puuttuu tietoja");
+    if (n("lampo")) parts.push("lämpökuvauksesta puuttuu tietoja");
     return parts.join(", ") + ".";
   }
 
@@ -129,6 +133,7 @@
       ["havainto", "Havainnot", (n) => n + " puutteellinen"],
       ["tila", "Tilat", (n) => n + " tutkimatta"],
       ["seuranta", "Olosuhdeseuranta", (n) => n + " puutteellinen"],
+      ["lampo", "Lämpökuvaus", () => "täydennettävää"],
       ["kuntoarvio", "Kuntoarvio", () => "kesken"],
       ["akk", "Kuntotarkastus", () => "kesken"]
     ];
@@ -184,6 +189,7 @@
         else if (b.dataset.t === "kuntoarvio") location.hash = "#/k/" + k.id + "/kuntoarvio";
         else if (b.dataset.t === "akk") location.hash = "#/k/" + k.id + "/akk";
         else if (b.dataset.t === "seuranta") location.hash = "#/k/" + k.id + "/seuranta/" + id;
+        else if (b.dataset.t === "lampo") location.hash = "#/k/" + k.id + "/lampo";
         else location.hash = "#/k/" + k.id + "/h/" + id + "?puutteet=1";
       } else if (a === "akkLoput") {
         // K3.3: kuittaus yhteenvetona; osio ilman havaintoja ja merkintöjä on kunnossa (ei huomautettavaa)

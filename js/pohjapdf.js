@@ -20,7 +20,7 @@
   const { S, Model } = App;
   const PDFLIB = "lib/pdf-lib.min.js";
 
-  const VARI = { poikkeama: "#a15a1e", ok: "#2f6f4e", muu: "#33455c", laite: "#1f5f8b" };
+  const VARI = { poikkeama: "#a15a1e", ok: "#2f6f4e", muu: "#33455c", laite: "#1f5f8b", lk: "#9f1239" };
   const rgb01 = (hex) => { const n = parseInt(hex.slice(1), 16); return { r: ((n >> 16) & 255) / 255, g: ((n >> 8) & 255) / 255, b: (n & 255) / 255 }; };
   const pvm = () => { const d = new Date(), p = (n) => String(n).padStart(2, "0"); return "D:" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()); };
   // Vakiofontti (WinAnsi): ä, ö ja å ovat mukana, muut merkit korvataan
@@ -152,8 +152,29 @@
       const pk = paikka(px, py, txt);
       varatut.push(callout(doc, page, font, { x: px, y: py, boxCx: pk.cx, boxCy: pk.cy, k, T, rot, text: txt, subj: "Olosuhdeseurannan mittalaite " + txt, nimi: "ks-" + x.id + "-" + (n++), color: rgb01(VARI.laite) }));
     });
+    // K3.16: lämpökuvauksen LK-merkinnät: tunnus ja nuoli kuvaussuuntaan (nuoli muokattavana merkintänä)
+    const lkNuolet = [];
+    // Samasta kohdasta otetut kuvat: yksi tunnus (LK1...LK5) ja nuolen kärjessä kuvan numero
+    if (window.Lampokuvat && window.Plan) Lampokuvat.ryhmat(kerros.id).forEach((ry) => {
+      const monta = ry.lkt.length > 1, x0 = ry.lkt[0];
+      const px = ry.piste.x * PW, py = PH - ry.piste.y * PH, txt = monta ? Lampokuvat.tunnusRyhma(ry.lkt) : Lampokuvat.tunnus(x0);
+      const pk = paikka(px, py, txt);
+      varatut.push(callout(doc, page, font, { x: px, y: py, boxCx: pk.cx, boxCy: pk.cy, k, T, rot, text: txt,
+        subj: "Lämpökuva" + (monta ? "t " : " ") + txt + (x0.tilaId && Model.tila(x0.tilaId) ? " – " + Model.tilaNimi(Model.tila(x0.tilaId)) : "") +
+          (ry.lkt.some((x) => x.kamera) ? " (kamera " + ry.lkt.map((x) => x.kamera).filter(Boolean).join(", ") + ")" : ""), nimi: "ks-" + x0.id + "-" + (n++), color: rgb01(VARI.lk) }));
+      const W = Plan.MW, H = Plan.MW * PH / PW;
+      ry.lkt.filter((x) => x.suunta != null).forEach((x) => {
+        const [x1, y1, x2, y2] = Lampokuvat.nuoliPisteet(Object.assign({}, x, { piste: ry.piste }), W, H, W * 0.045, W * 0.008);
+        lkNuolet.push({ id: "lk" + x.id, page: 1, type: "arrow", pts: [[x1, y1], [x2, y2]], stroke: "#9f1239", width: 2.2, dash: "solid", fill: null, fillOpacity: 0, opacity: 1, author: "Kirjuri" });
+        if (monta) {
+          const a = Math.atan2(y2 - y1, x2 - x1), d = W * 0.011, cx = x2 + Math.cos(a) * d, cy = y2 + Math.sin(a) * d, bw = W * (0.009 + 0.005 * String(x.nro).length), bh = W * 0.012;
+          lkNuolet.push({ id: "lkn" + x.id, page: 1, type: "text", pts: [[cx - bw / 2, cy - bh / 2], [cx + bw / 2, cy + bh / 2]], text: String(x.nro), fontSize: W * 0.0085,
+            textColor: "#FFFFFF", fill: "#9f1239", fillOpacity: 1, stroke: "#9f1239", width: 0.5, dash: "solid", opacity: 1, author: "Kirjuri" });
+        }
+      });
+    });
     // Tutkijan piirtämät merkinnät (plan-markup.js): muokattavina PDF-merkintöinä samalle sivulle
-    const ml = kerros.merkinnat || [];
+    const ml = (kerros.merkinnat || []).concat(lkNuolet);
     if (ml.length && window.PlanMarkup && window.Plan) {
       const sk = PW / Plan.MW;
       const skaalattu = ml.map((x) => Object.assign({}, x, {

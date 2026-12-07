@@ -52,7 +52,7 @@
     "°C": "(?:°c|°|astetta|aste|asteen|celsiusta)",
     "mm": "(?:mm|millimetri[äa]?|millimetrin|millimetrissä|milli[äa]?|millin|millissä|milliä)",
     "cm": "(?:cm|senttimetri[äa]?|senttiä|sentin|sentissä)",
-    "Pa": "(?:pa|pascali[a]?|pascalin)",
+    "Pa": "(?:pa|pascali[a]?|pascalin|paskali[a]?|paskalin)",   // puheentunnistus kirjoittaa usein "paskalia"
     "g/m³": "(?:g\\/m3|g\\/m³|grammaa?(?: kuutiossa| kuutiometrissä| kuutioon| per kuutio)?)",
     "h": "(?:h|tunti[a]?|tunnin|tuntia)",
     "vrk": "(?:vrk|vuorokau[a-zä]*|päivä[äa]?|päivää)",
@@ -210,6 +210,17 @@
       return null;
     }
     if (f.t === "num") {
+      // Paine-ero vaihteluvälinä ("4-10 pascalia", "4…10 Pa"), myös ilman avainsanaa juuri ennen lukua
+      // (Teemu 4.12.2026: "tila on noin 4-10 paskalia ylipaineinen"). Yksittäinen Pa-lukema ilman avainsanaa vain, jos se on ainoa.
+      if (f.u === "Pa" && f.k === "paine") {
+        const yks = "\\s?(?:" + UNIT_RE.Pa + ")(?![a-zåäö])";
+        const rv = t.match(new RegExp(NUM + "\\s?(?:-|–|\\.\\.\\.|…|ja)\\s?" + NUM + yks, "u"));
+        if (rv) return toNum(rv[1]) + "..." + toNum(rv[2]);
+        if (!numAfter(t, wordsFor(f), f.u)) {
+          const kaikki = Array.from(t.matchAll(new RegExp("(?:^|\\s)" + NUM + yks, "gu"))).map((x) => toNum(x[1]));
+          if (new Set(kaikki).size === 1) return kaikki[0];
+        }
+      }
       let r = numAfter(t, wordsFor(f), f.u);
       // pintakosteuden lukema ilman avainsanaa: "120 yksikköä" (vertailukohta mainitaan erikseen)
       if (!r && f.k === "arvo") { const y = t.match(new RegExp(NUM + "\\s?(?:yksikkö|digit)", "u")); if (y) r = { v: y[1], u: "" }; }

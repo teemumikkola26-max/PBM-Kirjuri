@@ -28,7 +28,9 @@
     { id: "kalvopaksuus", nimi: "Kalvopaksuusmittaus", selite: "Märkätilan vedeneristeen paksuus näytepalasta", menetelma: "kalvopaksuus" },
     { id: "vetokoe", nimi: "Vetokokeet", selite: "Pinnoitteen veto- ja tartuntalujuus", menetelma: "vetokoe" },
     { id: "merkkiaine", nimi: "Merkkiainekokeet", selite: "Rakenteiden ilmatiiveys merkkiaineella", menetelma: "merkkiaine" },
-    { id: "vss", nimi: "VSS-tarkastus", selite: "Väestönsuojan tiiveyskoe ja laitteiden tarkastus", menetelma: "vss" }
+    { id: "vss", nimi: "VSS-tarkastus", selite: "Väestönsuojan tiiveyskoe ja laitteiden tarkastus", menetelma: "vss" },
+    // K3.14: haitta-aine- ja kuitunäytteenotto omana raporttinaan (esim. toinen tutkimus samassa kohteessa)
+    { id: "haittaaine", nimi: "Haitta-ainetutkimus", selite: "Asbesti-, PAH-, PCB- ja kuitunäytteet", menetelma: "nayte" }
   ];
   const hae = (id) => RAPORTIT.find((r) => r.id === id) || null;
   const nimi = (k) => { const r = k && hae(k.raportti); return r ? r.nimi : ""; };
@@ -44,7 +46,7 @@
       ["asuntokauppa", /asuntokaup|kuntotarkastu|\bakk\b/], ["kuntoarvio", /kuntoarvi|\bpts\b|perusparannustarve/],
       ["vss", /väestönsuoj|\bvss\b/], ["kalvopaksuus", /kalvopaksu|vedeneristeen paksu/], ["vetokoe", /vetoko|vetolujuu|tartuntaluju/],
       ["merkkiaine", /merkkiain/], ["markatila", /märkätilakartoit|märkätilatarkast/], ["rh", /kosteusmittau|rakennekostey|pinnoitettavuu/],
-      ["katselmus", /katselmu/], ["tutkimusseloste", /kuntotutkimu|tutkimusselost|sisäilmatekni|kosteustekni/]
+      ["katselmus", /katselmu/], ["tutkimusseloste", /kuntotutkimu|tutkimusselost|sisäilmatekni|kosteustekni/], ["haittaaine", /haitta-?aine|asbesti|kuitunäyt|pcb|pah-/]
     ].find(([, re]) => re.test(t));
     return s ? s[0] : null;
   }
@@ -101,7 +103,7 @@
     return '<div class="rv-lista">' + RAPORTIT.filter((r) => r.yleinen).map(nappi).join("") +
       (muutAuki || muuValittu
         ? '<div class="rv-ryhma">Muu raportti: yksi mittaus tai tarkastus</div>' + muut.map(nappi).join("")
-        : '<button type="button" class="rv-nappi rv-muu" data-rv-muut><span class="rv-n">Muu raportti</span><span class="rv-s">Kosteusmittaukset, märkätilakartoitus, kalvopaksuus, vetokokeet, merkkiaine, VSS</span></button>') +
+        : '<button type="button" class="rv-nappi rv-muu" data-rv-muut><span class="rv-n">Muu raportti</span><span class="rv-s">Kosteusmittaukset, märkätilakartoitus, kalvopaksuus, vetokokeet, merkkiaine, VSS, haitta-aineet</span></button>') +
       "</div>";
   }
 
@@ -205,7 +207,7 @@
 
   /* Word-pohjan valinta raportin mukaan: PBM:n pohjien tiedostonimet (26.11.2026) */
   const POHJA = { katselmus: /katselmus/i, tutkimusseloste: /tutkimusselost/i, kuntoarvio: /kuntoarvio/i, asuntokauppa: /asuntokaup|kuntotarkast/i,
-    rh: /kosteusmittau|\dRHx?/i, markatila: /m.?rk.?tila|märkätila/i, kalvopaksuus: /kalvopaks/i, vetokoe: /vetoko/i, merkkiaine: /merkkiain|MAKx?/i, vss: /vss|väestönsuoj/i };
+    rh: /kosteusmittau|\dRHx?/i, markatila: /m.?rk.?tila|märkätila/i, kalvopaksuus: /kalvopaks/i, vetokoe: /vetoko/i, merkkiaine: /merkkiain|MAKx?/i, vss: /vss|väestönsuoj/i, haittaaine: /haitta-?aine|asbesti/i };
   const pohjaSopii = (k, tiedosto) => !!(k && k.raportti && POHJA[k.raportti] && POHJA[k.raportti].test(String(tiedosto || "")));
 
   window.Raportit = { RAPORTIT, pohjaSopii, hae, nimi, tunnista, paketista, aseta, kalustoMenetelmat, listaHtml, vaihda, riviHtml, uusiView };

@@ -11,6 +11,7 @@
   const S = {
     kohde: null,
     havainnot: [],
+    muutHavainnot: [],  // K3.14: saman kohteen muiden tutkimusten kirjaukset (pohjakuvassa harmaina)
     urls: new Map(),   // tiedoston id -> objectURL
     cleanup: null      // näkymän purkufunktio (kamera, sanelu)
   };
@@ -34,7 +35,7 @@
       preset = preset || {};
       const last = kohde.viimeisin || {};
       return {
-        id: DB.uid("h_"), kohdeId: kohde.id, nro: null, created: Date.now(), updated: Date.now(),
+        id: DB.uid("h_"), kohdeId: kohde.id, tutkimusId: kohde.tutkimusId || null, nro: null, created: Date.now(), updated: Date.now(),
         kuvat: [], aanitteet: [], sanelu: "", tulkinta: "",
         tulos: null, menetelma: preset.menetelma || null, kentat: {}, vahvistettu: false,
         sijainti: {
@@ -116,6 +117,8 @@
     tila(id) { return S.kohde.tilat.find((t) => t.id === id) || null; },
     kohta(id) { return S.kohde.suunnitelma.find((p) => p.id === id) || null; },
     havainto(id) { return S.havainnot.find((h) => h.id === id) || null; },
+    /* Kirjaus mistä tahansa kohteen tutkimuksesta (K3.14) */
+    havaintoKaikista(id) { return S.havainnot.concat(S.muutHavainnot || []).find((h) => h.id === id) || null; },
 
     /* Tilan nimi: tunnus ja nimi. Lähtötietojen paikkanimi "Tila 118" jätetään pois (toistaisi numeron). */
     tilaNimi(t) {
@@ -129,7 +132,7 @@
       if (!s) return "";
       const k = Model.kerros(s.kerrosId), t = Model.tila(s.tilaId);
       const useita = S.kohde && S.kohde.kerrokset.length > 1;      // yksi kerros: kerrosta ei toisteta
-      return [useita && k && k.nimi, Model.tilaNimi(t), s.rakenneosa].filter(Boolean).join(" · ");
+      return [useita && k && k.nimi, Model.tilaNimi(t) || (s.piste ? "kohta pohjakuvassa" : ""), s.rakenneosa].filter(Boolean).join(" · ");
     },
 
     tilaStatus(t) {
@@ -154,6 +157,8 @@
         return 0;
       }
       let linked = S.havainnot.filter((h) => h.suunnitelmaId === p.id);
+      // K3.16: lämpökuvauksessa tehty = LK-merkinnät (ja kohtaan liitetyt kirjaukset)
+      if (p.menetelma === "lampokuvaus") return linked.length + (S.kohde.lampokuvat || []).length;
       // Rakenneavauksen kohtaan liitetyt näytteet lasketaan erikseen (kohtaNaytteet)
       if (p.menetelma === "avaus") linked = linked.filter((h) => h.menetelma !== "nayte");
       // Märkätilakartoitus lasketaan asunnoittain (yhdessä asunnossa useita märkätiloja)
@@ -203,10 +208,13 @@
     const k = await DB.get("kohteet", id);
     if (!k) return false;
     Model.resetUrls();
+    // K3.14: kohteessa voi olla useampi tutkimus; näkyvissä on aktiivisen tutkimuksen työmuoto
+    if (window.Tutkimukset) Tutkimukset.jaa(k);
     S.kohde = k;
-    S.havainnot = (await DB.byKohde("havainnot", id)).sort((a, b) => (a.created || 0) - (b.created || 0));
+    const kaikki = (await DB.byKohde("havainnot", id)).sort((a, b) => (a.created || 0) - (b.created || 0));
     // Vanhat näytetyyppien nimet ja merkkiainekokeen tulos uusiin (versio 41)
-    for (const h of S.havainnot) if (M.muunnaVanha(h)) await DB.put("havainnot", h);
+    for (const h of kaikki) if (M.muunnaVanha(h)) await DB.put("havainnot", h);
+    [S.havainnot, S.muutHavainnot] = window.Tutkimukset ? Tutkimukset.jaaHavainnot(kaikki, k) : [kaikki, []];
     if (window.Paikannus) Paikannus.kohdeAuki(S.kohde);
     if (k.pilvi) { k.avattu = Date.now(); DB.put("kohteet", k); }      // vain laitteella: siivous vanhoista kohteista
     return true;
@@ -349,6 +357,7 @@
     if (m.kuntoarvio) return "#/k/" + k + "/kuntoarvio";
     if (m.akk) return "#/k/" + k + "/akk";
     if (m.seuranta) return "#/k/" + k + "/kuvaus?laite=1";   // K3.9: mittalaite suoraan kamerasta
+    if (p.menetelma === "lampokuvaus") return "#/k/" + k + "/lampo";   // K3.16: LK-merkinnät pohjakuvaan
     // Avaukset tehty, näytteitä puuttuu: suoraan näytteenottoon
     if (p.naytteet && Model.kohtaTehty(p) >= (p.maara || 1)) return "#/k/" + k + "/kuvaus?kohta=" + p.id + "&menetelma=nayte";
     return "#/k/" + k + "/kuvaus?kohta=" + p.id;
@@ -391,6 +400,7 @@
       })() : "") +
       lisaRivi("#/k/" + k.id + "/yleiskuvat", "image", "Yleiskuvat", ykN ? ykN + " kuvaa" : "Julkisivut ja tilat ilman havaintoa") +
       (seurPlan ? "" : lisaRivi("#/k/" + k.id + "/seuranta", "pin", "Olosuhdeseuranta", seurN ? seurN + " mittalaitetta" : "Mittalaitteiden sijainnit")) +
+      (k.suunnitelma.some((p) => p.menetelma === "lampokuvaus") ? "" : lisaRivi("#/k/" + k.id + "/lampo", "pin", "Lämpökuvaus", (k.lampokuvat || []).length ? k.lampokuvat.length + " LK-merkintää" : "LK-merkinnät pohjakuvaan: kohta ja kuvaussuunta")) +
       (kaPlan ? "" : lisaRivi("#/k/" + k.id + "/kuntoarvio", "list", "Kuntoarvio", "Rakennusosat, kuntoluokat ja käyttöiät")) +
       (k.suunnitelma.some((p) => M.menetelma(p.menetelma).akk) ? "" : lisaRivi("#/k/" + k.id + "/akk", "list", "Asuntokaupan kuntotarkastus", window.AKK && k.akk ? (() => { const e = AKK.edistyminen(); return e.n + " / " + e.all + " osiota käyty"; })() : "Osiot, poikkeamat ja rajaukset")) +
       lisaRivi("#/k/" + k.id + "/suunnitelma", "edit", "Muokkaa suunnitelmaa", "") +
@@ -458,7 +468,7 @@
       // K3.7: yksi rivi Uuden kirjauksen alla; Kirjaa avaa kameran suoraan tähän kohtaan
       seur = '<a class="u-seur" href="' + kohtaHref(nx) + '"><span class="grow"><span class="u-seur-k">Seuraavaksi suunnitelmasta</span>' +
         '<span class="u-seur-t">' + esc(m.nimi + " · " + tehty + "/" + maara) + "</span>" + (st ? '<span class="u-seur-s">Olet: ' + esc(Model.tilaNimi(st.tila)) + "</span>" : "") + "</span>" +
-        '<span class="u-seur-a">' + (m.kuntoarvio || m.akk ? "Avaa" : "Kirjaa") + icon("back", "flip") + "</span></a>";
+        '<span class="u-seur-a">' + (m.kuntoarvio || m.akk || m.id === "lampokuvaus" ? "Avaa" : "Kirjaa") + icon("back", "flip") + "</span></a>";
     }
 
     // Suunnitelma: kohdat ja niiden kirjaukset (avattavat)
@@ -480,7 +490,7 @@
         '<div class="grow"><div class="t">' + esc(m.nimi) + "</div>" + (ala ? '<div class="s">' + esc(ala) + "</div>" : "") + "</div>" +
         '<span class="count">' + esc(maaraTxt) + "</span>" + icon("back", onAuki ? "up" : "down") + "</button>" +
         (onAuki ? '<div class="pl-sis">' + hs.map(kirjausRivi).join("") +
-          '<div class="pl-napit"><a class="btn btn-sm" href="' + kohtaHref(p) + '">' + icon(m.kuntoarvio || m.akk ? "list" : "cam") + (m.kuntoarvio || m.akk ? "Avaa" : m.seuranta ? "Asenna mittalaite" : "Kirjaus tähän") + "</a>" +
+          '<div class="pl-napit"><a class="btn btn-sm" href="' + kohtaHref(p) + '">' + icon(m.kuntoarvio || m.akk ? "list" : m.id === "lampokuvaus" ? "pin" : "cam") + (m.kuntoarvio || m.akk ? "Avaa" : m.seuranta ? "Asenna mittalaite" : m.id === "lampokuvaus" ? "Merkitse lämpökuvat" : "Kirjaus tähän") + "</a>" +
           '<button class="btn btn-sm" data-act="kohtaMenu" data-id="' + p.id + '">Toiminnot…</button></div></div>' : "") + "</div>";
     }
     const planIds = new Set(k.suunnitelma.map((p) => p.id));
@@ -517,7 +527,7 @@
     const pohja = '<section class="card u-pk"><div class="card-b"><h2 class="u-pk-ots">Pohjakuva' + (ker && pohjat.length === 1 && ker.nimi ? ' <span class="u-pk-ker">· ' + esc(ker.nimi) + "</span>" : "") + "</h2>" +
       (pohjat.length > 1 ? '<div class="u-tabs" role="tablist">' + pohjat.map((e) => { const n = kerrosN(e); return '<button class="u-tab" role="tab" data-act="uKerros" data-id="' + e.id + '" aria-selected="' + (e.id === S.uKerros) + '">' + esc(e.nimi) + (n ? " · " + n : "") + "</button>"; }).join("") + "</div>" : "") +
       (ker ? '<div class="plan-wrap u-plan" data-uplan><img src="' + Model.url(ker.planId) + '" alt="Pohjakuva ' + esc(ker.nimi) + '" draggable="false"' + (kuvaSuhde[ker.planId] ? ' style="aspect-ratio:' + kuvaSuhde[ker.planId] + '"' : "") + '>' + (window.Plan ? Plan.pinsHtml(ker.id) : "") + "</div>" +
-          '<p class="u-sub u-pk-vihje">' + (arvio ? "Napauta huonetta, jos havainto koskee tiettyä huonetta. Zoomaa kahdella sormella." : "Napauta huonetta, niin kirjaus tulee siihen. Zoomaa kahdella sormella.") + "</p>"
+          '<p class="u-sub u-pk-vihje">' + (arvio ? "Napauta huonetta, jos havainto koskee tiettyä huonetta. Zoomaa kahdella sormella." : "Napauta kohtaa, niin kirjaus tulee siihen. Zoomaa kahdella sormella.") + "</p>"
         : '<div class="u-eipohjaa"><p class="u-sub">Ei pohjakuvaa. Pohjakuvaan voi merkitä, missä kirjaukset on tehty.</p><a class="btn btn-sm" href="#/k/' + k.id + '/pohja">' + icon("plan") + "Lisää pohjakuva</a></div>") +
       "</div></section>";
 
@@ -540,11 +550,13 @@
       right: window.CloudUI && window.Cloud && Cloud.enabled ? CloudUI.pilleri(k) : ""
     }) +
       '<main class="view kohde-uusi">' + KaLahto.tilaHtml() +
+      (window.Tutkimukset ? Tutkimukset.riviHtml(k) : "") +
       (rap ? "" : Raportit.riviHtml(k)) +
       '<a class="u-paa" href="#/k/' + k.id + '/kuvaus"><span class="u-paa-ik">' + icon("cam") + '</span><span class="grow"><span class="u-paa-t">' + ohje + '</span><span class="u-paa-s">Ota kuva ja kerro, mitä näet</span></span></a>' +
       seur + ennen +
       pohja + (window.Osiot ? Osiot.html(k) : "") +
       (window.Seuranta && seurLaitteet.length ? Seuranta.kohdeRivi() : "") +
+      (window.Lampokuvat && !k.suunnitelma.some((p) => p.menetelma === "lampokuvaus") ? Lampokuvat.kohdeRivi() : "") +
       Katselmus.korttiHtml() +
       suunnitelma + muistio +
       '<a class="u-viim" href="#/k/' + k.id + '/lahto"><div class="grow"><div class="t">Viimeistele ja tee raportti</div>' +
@@ -552,6 +564,7 @@
       '<details class="card vocab"><summary class="card-h"><h2>Lisää toimintoja</h2><span class="meta">Kohteen tiedot, lähtötiedot, seuranta, kalusto …</span></summary><div class="card-b" style="padding-top:0">' +
         '<a class="row" href="#/k/' + k.id + '/tiedot" style="text-decoration:none;color:inherit">' + icon("edit") + '<div class="grow"><div class="t">Kohteen tiedot</div><div class="s">' + esc([k.osoite, k.projektinro].filter(Boolean).join(" · ") || "Nimi, osoite, projektinumero, vienti") + "</div></div>" + icon("back", "flip") + "</a>" +
         (rap ? '<button class="row" data-act="raporttiVaihda" style="width:100%;text-align:left;background:none;border:0">' + icon("list") + '<div class="grow"><div class="t">Raporttityyppi</div><div class="s">' + esc(rap.nimi) + " · vaihda</div></div>" + icon("back", "flip") + "</button>" : "") +
+        (window.Tutkimukset ? '<button class="row" data-act="uusiTutkimus" style="width:100%;text-align:left;background:none;border:0">' + icon("plus") + '<div class="grow"><div class="t">Uusi tutkimus tähän kohteeseen</div><div class="s">Oma raportti, esim. lisätutkimus tai näytteenotto myöhemmin</div></div>' + icon("back", "flip") + "</button>" : "") +
         (S.havainnot.length ? ltRivi : "") +
         (ker ? '<a class="row" href="#/k/' + k.id + "/pohja?kerros=" + ker.id + '" style="text-decoration:none;color:inherit">' + icon("plan") + '<div class="grow"><div class="t">Pohjakuvan merkinnät</div><div class="s">Avaa ja merkitse, tilat ja sijainnit</div></div>' + icon("back", "flip") + "</a>" +
           '<button class="row" data-act="uPdf" style="width:100%;text-align:left;background:none;border:0">' + icon("download") + '<div class="grow"><div class="t">Vie pohjakuva PDF:nä</div><div class="s">Kirjaukset ja merkinnät</div></div></button>' : "") +
@@ -563,16 +576,20 @@
     if (up && ker) up.addEventListener("click", (e) => {
       const o = e.target.closest("[data-obs]");
       if (o) { location.hash = "#/k/" + k.id + "/h/" + o.dataset.obs; return; }
+      const mu = e.target.closest("[data-muu]");
+      if (mu) { if (uz && uz.state.full) uz.reset(); const h = Model.havaintoKaikista(mu.dataset.muu); if (h) Tutkimukset.muuKirjaus(h); return; }
       if (e.target.closest(".zctl")) return;
+      const lkp = e.target.closest("[data-lk]");
+      if (lkp) { if (uz && uz.state.full) uz.reset(); location.hash = "#/k/" + k.id + "/lampo?kerros=" + ker.id + "&lk=" + lkp.dataset.lk; return; }
       const r = e.target.closest("[data-room]");
       // Mikä tahansa kohta tilassa (K3.11): alue, tilan merkki tai pohjakuvasta seiniä myöten lähin tilan nimi.
       // Zoomattuna piste lasketaan kuvan todellisesta alasta (.zinner).
       const b = (up.querySelector(".zinner") || up).getBoundingClientRect();
       const p = { x: Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), y: Math.min(1, Math.max(0, (e.clientY - b.top) / b.height)) };
       const t = Plan.tilaKohdassa(ker.id, p, up.querySelector("img"), { pin: r && r.dataset.room });
-      if (!t) { toast("Kohdassa ei ole tilaa. Napauta huoneen sisälle.", 3000, { label: "Avaa pohjakuva", fn: () => { location.hash = "#/k/" + k.id + "/pohja?kerros=" + ker.id; } }); return; }
       if (uz && uz.state.full) uz.reset();
-      location.hash = "#/k/" + k.id + "/kuvaus?tila=" + t.id + "&kerros=" + ker.id;
+      // K3.16: kirjaus napautettuun kohtaan; ilman tilaa (pohja ilman tiloja, piha) kohta riittää
+      location.hash = "#/k/" + k.id + "/kuvaus?" + (t ? "tila=" + t.id + "&" : "") + "kerros=" + ker.id + "&px=" + p.x.toFixed(4) + "&py=" + p.y.toFixed(4);
     });
     // Kahden sormen zoomaus ja loitonnus, +/−, koko kuva ja koko näyttö (K3.5)
     const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true, vainKokoNaytto: true }) : null;
@@ -649,13 +666,18 @@
     const f = (key, label, type) => '<label class="field"><span>' + label + '</span><input type="' + (type || "text") + '" data-k="' + key + '" value="' + esc(k[key]) + '"></label>';
     app().innerHTML = topbar({ title: "Kohteen tiedot", sub: k.nimi, back: "#/k/" + k.id }) +
       '<main class="view no-nav"><section class="card"><div class="card-b" style="padding-top:14px">' +
-      f("nimi", "Kohteen nimi") + f("osoite", "Osoite") + f("projektinro", "Projektinumero") + f("tutkija", "Tutkija") + f("pvm", "Tutkimuspäivä", "date") +
+      f("nimi", "Kohteen nimi") + f("osoite", "Osoite") +
+      // K3.14: useammassa tutkimuksessa projektinumero, tutkija ja päivä ovat tutkimuksen omia
+      (window.Tutkimukset && Tutkimukset.monta(k)
+        ? '</div></section><section class="card"><div class="card-h"><h2>Tutkimus: ' + esc(Tutkimukset.nimi(Tutkimukset.aktiivinen(k), k)) + '</h2></div><div class="card-b">'
+        : "") +
+      f("projektinro", "Projektinumero") + f("tutkija", "Tutkija") + f("pvm", "Tutkimuspäivä", "date") +
       '<p class="hint">Jos aineisto käytetään julkaistavassa työssä, anonymisoi kohteen nimi ja osoite ennen vientiä.</p>' +
       "</div></section>" +
       (window.CloudUI ? CloudUI.tiimiHtml(k) : "") +
       '<section class="card"><div class="card-h"><h2>Vienti ja varmuuskopio</h2></div><div class="card-b">' +
       (vientiTila(k, S.havainnot).msg ? '<p class="hint vienti ' + vientiTila(k, S.havainnot).cls + '" style="margin:0 0 10px">' + esc(vientiTila(k, S.havainnot).msg) + "</p>" : "") +
-      '<button class="btn btn-block" data-act="export">' + icon("download") + "Vie ZIP-paketti</button>" +
+      '<button class="btn btn-block" data-act="export">' + icon("download") + "Vie ZIP-paketti" + (window.Tutkimukset && Tutkimukset.monta(k) ? " (tämä tutkimus)" : "") + "</button>" +
       '<p class="hint">Paketti sisältää kuvat, sanelut, jäsennellyt tiedot ja pohjakuvat merkintöineen. Samalla paketilla kohteen voi palauttaa toiselle laitteelle.</p>' +
       "</div></section>" +
       '<button class="btn btn-danger btn-block" data-act="deleteKohde">' + icon("trash") + "Poista kohde tältä laitteelta</button>" +
@@ -760,6 +782,8 @@
     /* Uusi kohde (K3.3): oma näkymä, jossa raportti ja nimi; lähtötiedot myöhemmin tai paketista */
     newKohde() { location.hash = "#/uusi"; },
     raporttiVaihda() { Raportit.vaihda(S.kohde, () => render()); },
+    tutkimukset() { Tutkimukset.valitse(() => render()); },
+    uusiTutkimus() { Tutkimukset.uusi(() => render()); },
     lahtoOdottaa() { KaLahto.tarkistaOdottavat(() => render()); },
     async restore() {
       const files = await UI.pickFile(".zip,application/zip", false);
@@ -938,6 +962,7 @@
       else if (sub === "pohja") await Plan.view(q);
       else if (sub === "lahto") await Check.view();
       else if (sub === "seuranta") await Seuranta.view(parts[3] || null);
+      else if (sub === "lampo") await Lampokuvat.view(q);
       else if (sub === "kuntoarvio") await Kuntoarvio.view(parts[3] || null);
       else if (sub === "akk") await AKK.view(parts[3] || null);
       else if (sub === "tiiviys") await Tiiviys.view(parts[3]);
@@ -958,7 +983,7 @@
   let paluuHash = null;
   function paluu(oletus) { return paluuHash || oletus; }
 
-  const App = { S, Model, render, topbar, bottomnav, fab, pinClass, kohtaActions, paluu, loadKohde, actions: {} };
+  const App = { S, Model, render, topbar, bottomnav, fab, pinClass, kohtaActions, paluu, loadKohde, rajaaPohja, actions: {} };
   window.App = App;
 
   window.addEventListener("hashchange", (e) => {

@@ -46,7 +46,8 @@
   let RN = (h) => nro(h.nro);
   function raporttiNumerot() {
     const map = new Map();
-    S.havainnot.slice().sort((a, b) => (a.created || 0) - (b.created || 0)).forEach((h, i) => map.set(h.id, nro(i + 1)));
+    // K3.14: numerointi jatkuu koko kohteessa (kaikki tutkimukset), jotta raporttien viittaukset eivät mene sekaisin
+    S.havainnot.concat(S.muutHavainnot || []).sort((a, b) => (a.created || 0) - (b.created || 0)).forEach((h, i) => map.set(h.id, nro(i + 1)));
     RN = (h) => map.get(h.id) || nro(h.nro);
   }
   function fmtNum(v) { const s = String(v); return /^-?\d+(\.\d+)?$/.test(s) ? s.replace(".", ",") : s; }
@@ -91,6 +92,32 @@
       const w = g.measureText(lbl).width + r * 0.9;
       const px = x.sijainti.piste.x * c.width, py = x.sijainti.piste.y * c.height;
       g.fillStyle = "#1f5f8b"; g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, r / 5); g.setLineDash([]);
+      g.beginPath(); g.rect(px - w / 2, py - r * 0.85, w, r * 1.7); g.fill(); g.stroke();
+      g.fillStyle = "#fff"; g.fillText(lbl, px, py + 1);
+    });
+    // K3.16: lämpökuvauksen LK-merkinnät: nuoli kuvaussuuntaan ja tunnus
+    // Samasta kohdasta otetut: yksi tunnus (LK1...LK5), jokaisella nuolella kärjessä kuvan numero
+    if (window.Lampokuvat) Lampokuvat.ryhmat(kerros.id).forEach((ry) => {
+      const px = ry.piste.x * c.width, py = ry.piste.y * c.height, col = "#9f1239", monta = ry.lkt.length > 1;
+      ry.lkt.filter((x) => x.suunta != null).forEach((x) => {
+        g.setLineDash([]); g.strokeStyle = col; g.fillStyle = col;
+        const [x1, y1, x2, y2] = Lampokuvat.nuoliPisteet(Object.assign({}, x, { piste: ry.piste }), c.width, c.height, r * 3.2, r * 1.1), a = Math.atan2(y2 - y1, x2 - x1), hk = r * 0.9;
+        g.lineWidth = Math.max(3, r / 4); g.beginPath(); g.moveTo(x1, y1); g.lineTo(x2, y2); g.stroke();
+        g.beginPath(); g.moveTo(x2 + Math.cos(a) * hk * 0.6, y2 + Math.sin(a) * hk * 0.6); g.lineTo(x2 - Math.cos(a - 0.5) * hk, y2 - Math.sin(a - 0.5) * hk); g.lineTo(x2 - Math.cos(a + 0.5) * hk, y2 - Math.sin(a + 0.5) * hk); g.closePath(); g.fill();
+        if (monta) {
+          const nx = x2 + Math.cos(a) * r * 1.4, ny = y2 + Math.sin(a) * r * 1.4, t = String(x.nro);
+          g.font = "700 " + Math.round(r * 0.8) + "px sans-serif";
+          const tw = g.measureText(t).width + r * 0.6;
+          g.fillStyle = col; g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, r / 6);
+          g.beginPath(); g.rect(nx - tw / 2, ny - r * 0.6, tw, r * 1.2); g.fill(); g.stroke();
+          g.fillStyle = "#fff"; g.fillText(t, nx, ny + 1);
+        }
+      });
+      g.setLineDash([]); g.fillStyle = col;
+      const lbl = monta ? Lampokuvat.tunnusRyhma(ry.lkt) : Lampokuvat.tunnus(ry.lkt[0]);
+      g.font = "700 " + Math.round(r * 0.95) + "px sans-serif";
+      const w = g.measureText(lbl).width + r * 0.9;
+      g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, r / 5);
       g.beginPath(); g.rect(px - w / 2, py - r * 0.85, w, r * 1.7); g.fill(); g.stroke();
       g.fillStyle = "#fff"; g.fillText(lbl, px, py + 1);
     });
@@ -161,6 +188,19 @@
     });
   }
 
+  /* K3.14: saman kohteen muut tutkimukset lyhyesti (taustaksi; ei tämän tutkimuksen havaintoja) */
+  function muutTutkimukset(k) {
+    const ens = k.tutkimukset[0].id;
+    return k.tutkimukset.filter((t) => t.id !== k.tutkimusId).map((t) => ({
+      tutkimus: Tutkimukset.nimi(t, k),
+      raportti: (window.Raportit && Raportit.hae(t.raportti) || {}).nimi || null,
+      paiva: t.pvm || null,
+      kirjaukset: (S.muutHavainnot || []).filter((h) => (h.tutkimusId || ens) === t.id).map((h) => {
+        const tl = Model.tila(h.sijainti && h.sijainti.tilaId);
+        return { tunnus: RN(h), menetelma: M.menetelma(h.menetelma).nimi, mittauspisteen_tunnus: (h.kentat && h.kentat.tunnus) || null, tila: tl ? Model.tilaNimi(tl) : null, tulos: h.tulos ? M.TULOKSET[h.tulos] : null };
+      })
+    }));
+  }
   function buildJson(paths, puutteet, keskenerainen) {
     const k = S.kohde;
     return {
@@ -168,6 +208,8 @@
       viety: new Date().toISOString(),
       keskenerainen: !!keskenerainen,
       kohde: { nimi: k.nimi, osoite: k.osoite, projektinumero: k.projektinro, tutkija: k.tutkija, tutkimuspaiva: k.pvm },
+      raportti: window.Raportit && Raportit.hae(k.raportti) ? Raportit.hae(k.raportti).nimi : null,
+      ...(window.Tutkimukset && Tutkimukset.monta(k) ? { tutkimus: Tutkimukset.nimi(Tutkimukset.aktiivinen(k), k), muut_tutkimukset: muutTutkimukset(k) } : {}),
       tutkimussuunnitelma: k.suunnitelma.map((p) => ({
         menetelma: M.menetelma(p.menetelma).nimi, tarkennus: p.kuvaus, maara: p.maara || 1,
         tehty: Model.kohtaTehty(p), ...(p.naytteet ? { naytteita: p.naytteet, naytteita_otettu: Model.kohtaNaytteet(p) } : {}), jatetaan_pois: p.pois ? p.pois.syy : null,
@@ -213,6 +255,7 @@
         };
       }),
       olosuhdeseuranta: seurantaJson(),
+      lampokuvaus: window.Lampokuvat ? Lampokuvat.vienti() : null,
       lahtotiedot: KaLahto.siirra(k).length ? KaLahto.siirra(k).map((x) => {
         const pp = x.piirustus || {};
         return { tiedosto: (paths.lahto && paths.lahto[x.id]) || x.nimi, laji: x.laji, kuvaus: x.kuvaus || [pp.laji, pp.sisalto, pp.toimenpide, pp.vuosi, pp.numero, pp.suunnittelija].filter(Boolean).join(", ") || undefined, luettu: x.tapa };
@@ -224,7 +267,8 @@
       // Lähtötietojen perustiedot ilman kuntoarviota (esim. kuntotutkimus tai asuntokaupan kuntotarkastus)
       rakennuksen_perustiedot: window.Kuntoarvio && !Kuntoarvio.aktiivinen() && k.kuntoarvio && Object.keys(k.kuntoarvio.perustiedot || {}).length ? k.kuntoarvio.perustiedot : null,
       kuntotarkastus: window.AKK ? AKK.vienti(RN) : null,
-      vaihe: !k.suunnitelma.length && window.Katselmus && Katselmus.onKatselmus(k) ? "katselmus" : "tutkimus",
+      // Katselmus: katselmussuunnitelma tai valittu katselmusraportti (Ylikylä 4.12.2026: raportti katselmus, ei suunnitelmaa)
+      vaihe: !k.suunnitelma.length && ((window.Katselmus && Katselmus.onKatselmus(k)) || k.raportti === "katselmus") ? "katselmus" : "tutkimus",
       ...(window.Katselmus ? Katselmus.vienti() : {}),
       avoimet_puutteet: puutteet.map((x) => x.otsikko + ": " + x.selite)
     };
@@ -239,9 +283,21 @@
     L.push("- Projektinumero: " + (k.projektinumero || "–"));
     L.push("- Tutkija: " + (k.tutkija || "–"));
     L.push("- Tutkimuspäivä: " + (k.tutkimuspaiva ? UI.pvm(k.tutkimuspaiva) : "–"));
+    if (j.raportti) L.push("- Raportti: " + j.raportti);
     L.push("- Viety: " + UI.pvm(j.viety) + (j.keskenerainen ? " (KESKENERÄINEN: katso avoimet puutteet)" : ""));
     if (j.vaihe === "katselmus") L.push("- Vaihe: katselmus (tutkimussuunnitelmaa ei vielä ole; laaditaan katselmusmuistio, ks. LUE_MINUT kohta 13)");
+    if (j.tutkimus) L.push("- Tutkimus: " + j.tutkimus + " (kohteessa useampi tutkimus, ks. LUE_MINUT kohta 21)");
     L.push("");
+    if ((j.muut_tutkimukset || []).length) {
+      L.push("## Saman kohteen muut tutkimukset (tausta, ei tämän raportin havaintoja)");
+      L.push("");
+      j.muut_tutkimukset.forEach((t) => {
+        L.push("### " + t.tutkimus + (t.raportti ? " (" + t.raportti + ")" : ""));
+        t.kirjaukset.forEach((x) => L.push("- " + x.tunnus + " " + x.menetelma + (x.mittauspisteen_tunnus ? " " + x.mittauspisteen_tunnus : "") + (x.tila ? ", " + x.tila : "") + (x.tulos ? ": " + x.tulos : "")));
+        if (!t.kirjaukset.length) L.push("- Ei kirjauksia");
+        L.push("");
+      });
+    }
     if (window.Katselmus) Katselmus.vientiMd(j).forEach((r) => L.push(r));
     if (window.AKK && j.kuntotarkastus) AKK.vientiMd(j.kuntotarkastus).forEach((r) => L.push(r));
     if (j.tutkimussuunnitelma.length) {
@@ -372,6 +428,21 @@
       if (j.olosuhdeseuranta.mittalaitteet.some((x) => x.paine_ero)) { L.push(""); L.push("Paine-ero: miinusmerkkinen lukema tarkoittaa, että mitattava tila on alipaineinen verrattavaan tilaan tai ulkoilmaan nähden."); }
       L.push("");
     }
+    if (j.lampokuvaus) {
+      const o = j.lampokuvaus.olosuhteet, f = (v, u) => (v == null ? "–" : String(v).replace(".", ",") + " " + u);
+      L.push("## Lämpökuvaus: LK-merkinnät");
+      L.push("");
+      L.push(j.lampokuvaus.selite);
+      L.push("");
+      L.push("Kuvausolosuhteet: sisälämpötila " + f(o.sisalampotila_C, "°C") + ", ulkolämpötila " + f(o.ulkolampotila_C, "°C") + ", painesuhde " + f(o.painesuhde_Pa, "Pa") +
+        ", sisäilman RH " + f(o.suhteellinen_kosteus_pros, "%") + ", vaihe: " + (o.vaihe || "–") + ".");
+      L.push("");
+      L.push("| Tunnus | Kerros | Tila | Kuvauskohta | Kuvaussuunta | Kameran kuva | Huomio |");
+      L.push("|---|---|---|---|---|---|---|");
+      j.lampokuvaus.kuvat.forEach((x) => L.push("| " + x.tunnus + " | " + (x.kerros || "–") + " | " + (x.tila || "–") + " | " + (x.samasta_kohdasta || "oma") + " | " +
+        (x.kuvaussuunta || (x.suunta_astetta_pohjakuvassa != null ? "nuoli pohjakuvassa" : "– (ei merkitty)")) + " | " + (x.kameran_kuva || "–") + " | " + (x.huomio || "") + " |"));
+      L.push("");
+    }
     if (j.avoimet_puutteet.length) {
       L.push("## Avoimet puutteet viennin hetkellä");
       L.push("");
@@ -476,7 +547,20 @@
     "   Miinusmerkkinen painesuhde = kirjauksen tila on alipaineinen.\n" +
     "20. Laitteita koskevissa kirjauksissa tyyppikilpi on kuvattu, jos se oli\n" +
     "   saatavilla. Lue merkki, malli ja valmistusvuosi kuvasta ehdotuksena; \"Ei\n" +
-    "   tiedossa\" tarkoittaa, ettei tyyppikilpeä voitu kuvata.\n";
+    "   tiedossa\" tarkoittaa, ettei tyyppikilpeä voitu kuvata.\n" +
+    "21. Kohteessa voi olla useampi tutkimus (tutkimus, muut_tutkimukset), joista\n" +
+    "   kustakin tehdään oma raportti. Tämä paketti on yhdestä tutkimuksesta.\n" +
+    "   Muiden tutkimusten kirjaukset ovat taustaa: niihin voi viitata tunnuksella\n" +
+    "   (esim. näyte otettiin rakenneavauksesta RA2), mutta niitä ei raportoida\n" +
+    "   tämän tutkimuksen havaintoina. Kirjausten tunnukset juoksevat koko kohteessa.\n" +
+    "22. Lämpökuvaus (lampokuvaus): LK1, LK2 … ovat pohjakuvan merkintöjä siitä,\n" +
+    "   mistä kohdasta ja mihin suuntaan lämpökuva otettiin (nuoli pohjapiirroksissa).\n" +
+    "   Lämpökuvat ovat lämpökameran tiedostoissa; kameran_kuva yhdistää merkinnän\n" +
+    "   tiedostoon, jos tutkija on sen kirjannut. Kuvausolosuhteet on kirjattu kerran.\n" +
+    "   Kuvaussuunta ilmansuuntana vain, jos pohjakuvan pohjoinen on tiedossa.\n" +
+    "   Samasta kohdasta otetut kuvat ovat pohjakuvassa yhtenä merkintänä (esim.\n" +
+    "   LK1...LK5, kenttä samasta_kohdasta), ja nuolen kärjessä on kuvan numero.\n" +
+    "   Lämpökuvauskirjauksen kenttä Lämpökuvat viittaa näihin tunnuksiin.\n";
 
   /* Viennin ajankohta: etusivu muistuttaa, jos kohteessa on vientiä uudempia muutoksia (puhelimen
      katoaminen tai rikkoutuminen ei vie kenttäpäivän työtä) */
@@ -604,11 +688,13 @@
       zip.file("LUE_MINUT.txt", LUE_MINUT + (toiveet.length ? "\nTUTKIJAN RAPORTOINTITOIVEET (Kirjurin taidot)\n\n" +
         toiveet.map((x) => "- " + x.taito + ": " + x.ohje).join("\n") + "\n\nNoudata toiveita, kun ne eivät ole ristiriidassa kohtien 1–4 kanssa.\n" : ""));
       const kaytetyt = new Set(S.havainnot.map((h) => h.menetelma).concat(k.suunnitelma.map((p) => p.menetelma)));
-      zip.file("varmuuskopio/data.json", JSON.stringify({ muoto: FORMAT, kohde: k, havainnot: S.havainnot, tiedostot: backupFiles,
+      // K3.14: varmuuskopiossa kaikkien tutkimusten kirjaukset (tiedot), kuvat vain tämän tutkimuksen
+      zip.file("varmuuskopio/data.json", JSON.stringify({ muoto: FORMAT, kohde: k, havainnot: S.havainnot.concat(S.muutHavainnot || []), tiedostot: backupFiles,
         menetelmat: M.MENETELMAT.filter((m) => kaytetyt.has(m.id)) }));
 
       const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
-      const name = safe(k.nimi) + "_" + (k.pvm || new Date().toISOString().slice(0, 10)) + ".zip";
+      const tutk = window.Tutkimukset && Tutkimukset.monta(k) ? "_" + safe(Tutkimukset.nimi(Tutkimukset.aktiivinen(k), k)) : "";
+      const name = safe(k.nimi) + tutk + "_" + (k.pvm || new Date().toISOString().slice(0, 10)) + ".zip";
       const file = new File([blob], name, { type: "application/zip" });
 
       // Puhelimessa jakovalikko (esim. sähköposti, Teams, Tiedostot), muuten lataus.
@@ -639,10 +725,13 @@
     const data = JSON.parse(await dataFile.async("string"));
     if (!data.kohde || data.muoto !== FORMAT) throw new Error("Paketin muotoa ei tunnisteta.");
     const k = data.kohde;
+    let vanhatTiedostot = [];
     const exists = await DB.get("kohteet", k.id);
     if (exists) {
       const ok = await UI.confirmSheet({ title: "Kohde on jo tällä laitteella", text: "Korvataanko laitteella oleva " + (exists.nimi || "kohde") + " paketin tiedoilla? Laitteen omat muutokset menetetään.", ok: "Korvaa", danger: true });
       if (!ok) throw new Error("Palautus peruttu.");
+      // Laitteen kuvat säilyvät, jos paketissa ei ole niitä (esim. saman kohteen toisen tutkimuksen kuvat)
+      vanhatTiedostot = await DB.byKohde("tiedostot", k.id);
       await DB.deleteKohde(k.id);
     }
     const mime = (p) => ({ jpg: "image/jpeg", png: "image/png", webp: "image/webp", webm: "audio/webm", m4a: "audio/mp4", ogg: "audio/ogg" }[p.split(".").pop()] || "application/octet-stream");
@@ -652,6 +741,8 @@
       const buf = await zf.async("arraybuffer");
       await DB.put("tiedostot", { id: fid, kohdeId: k.id, blob: new Blob([buf], { type: mime(p) }), type: mime(p), created: Date.now() });
     }
+    const paketissa = new Set(Object.keys(data.tiedostot || {}));
+    for (const f of vanhatTiedostot) if (!paketissa.has(f.id)) await DB.put("tiedostot", f);
     for (const h of data.havainnot || []) await DB.put("havainnot", h);
     // Paketin menetelmät, joita tällä laitteella ei ole, lisätään (olemassa olevia ei korvata).
     if (Array.isArray(data.menetelmat)) await M.yhdista(data.menetelmat, false);
