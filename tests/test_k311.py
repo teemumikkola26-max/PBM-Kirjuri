@@ -73,11 +73,10 @@ async def main():
         otsikko = await pg.evaluate("(document.querySelector('.sheet h3') || {}).textContent || ''")
         check("pohjakuvanäkymä: napautus tilassa avaa tilan toiminnot", "129" in otsikko, otsikko)
 
-        # Rakennuksen ulkopuolella: ei siirrytä pohjakuvanäkymään, vaan kerrotaan
+        # Rakennuksen ulkopuolella (K3.16): kirjaus napautettuun kohtaan ilman tilaa (piha, julkisivu, lämpökuvaus ulkoa)
         await kohdesivu()
         h = await napauta(0.03, 0.04)
-        body = await pg.inner_text("body")
-        check("rakennuksen ulkopuolella: ei kirjausta eikä siirtymää", h.endswith("#/k/" + kid) and "Napauta huoneen sisälle" in body, h)
+        check("rakennuksen ulkopuolella: kirjaus kohtaan ilman tilaa", "/kuvaus?kerros=" in h and "px=" in h and "tila=" not in h, h)
         check("ei virheitä", not errs, errs[:3])
         await b.close()
 

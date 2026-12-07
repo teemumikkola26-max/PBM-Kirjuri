@@ -29,7 +29,7 @@ async def main():
         check("luo estetty", await pg.locator('[data-uk="luo"]').is_disabled())
         await pg.screenshot(path=OUT + "/k33_02_uusi.png", full_page=True)
         await pg.click("[data-rv-muut]"); await pg.wait_for_timeout(200)
-        check("muut auki (10)", await pg.locator("[data-rv]").count() == 10)
+        check("muut auki (11, K3.14: haitta-ainetutkimus)", await pg.locator("[data-rv]").count() == 11)
         await pg.click('[data-rv="vss"]'); await pg.fill("[data-uk-nimi]", "Testitalo VSS"); await pg.wait_for_timeout(200)
         check("luo sallittu", not await pg.locator('[data-uk="luo"]').is_disabled())
         await pg.screenshot(path=OUT + "/k33_03_uusi_valittu.png", full_page=True)

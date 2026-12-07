@@ -24,6 +24,7 @@ Yksi kohde tallentuu useana rivinä, jotta kaksi tutkijaa voi kirjata samaan koh
 
 - Indeksoi myös **Modified** (sovellus hakee muutokset ajan perusteella).
 - Versiohistoria päälle (vahingossa muutettu tieto palautettavissa).
+- **Useampi tutkimus samassa kohteessa** (K3.14): tutkimus on kohteen rivi (Laji `tutkimus`: raportti, päivä, tutkija, projektinumero, katselmus). Kirjauksissa ja suunnitelman riveillä on tutkimuksen tunnus. Lisäsarakkeita ei tarvita.
 - **Yhteiset opit** (K3.12) ovat samassa listassa rivejä, joiden KohdeId on `_opit` (Laji `kuva`, `sana`, `tila`, `taito`, `sanasto`, `piilo`, `hyvaksy`). Ne eivät näy kohteina. Rivissä on opin tekijä, aika ja tunnusluvut (ei kuvia). Lisäsarakkeita tai -oikeuksia ei tarvita.
 
 PnP.PowerShell-esimerkki:
