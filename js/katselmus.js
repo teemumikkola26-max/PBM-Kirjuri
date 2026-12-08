@@ -48,6 +48,8 @@
     LAJIT.forEach(([l]) => { d[l] = d[l] || []; });
     return d;
   }
+  /* K3.23: tutkimuksessa (suunnitelma olemassa) sama näkymä on haastattelu: kysymykset ja aineistopyynnöt */
+  const otsikko = (k) => ((k || S.kohde).suunnitelma || []).length ? "Haastattelu ja aineisto" : "Katselmus";
   function onKatselmus(k) { const d = (k || S.kohde).katselmus; return !!d && LAJIT.some(([l]) => (d[l] || []).length); }
   function edistyminen(k) {
     const d = data(k); let all = 0, done = 0;
@@ -103,7 +105,7 @@
     const k = S.kohde;
     if (!onKatselmus(k)) return "";
     const e = edistyminen(k), d = data(k);
-    return '<section class="card"><div class="card-h"><h2>Katselmus</h2><span class="meta">' + e.done + " / " + e.all + ' tehty</span><a class="link" href="#/k/' + k.id + '/katselmus">Avaa</a></div>' +
+    return '<section class="card"><div class="card-h"><h2>' + otsikko(k) + '</h2><span class="meta">' + e.done + " / " + e.all + ' tehty</span><a class="link" href="#/k/' + k.id + '/katselmus">Avaa</a></div>' +
       LAJIT.map(([l, n]) => {
         const xs = d[l]; if (!xs.length) return "";
         const t = xs.filter((x) => x.tehty).length, valmis = t === xs.length;
@@ -144,7 +146,7 @@
         '<div class="grow"><div class="t">' + esc(x.teksti) + "</div>" + (x.peruste ? '<div class="s">' + esc(x.peruste) + "</div>" : "") + lisa + "</div></div>";
     };
     const e = edistyminen(k);
-    document.getElementById("app").innerHTML = App.topbar({ title: "Katselmus", sub: k.nimi + " · " + e.done + " / " + e.all + " tehty", back: "#/k/" + k.id }) +
+    document.getElementById("app").innerHTML = App.topbar({ title: otsikko(k), sub: k.nimi + " · " + e.done + " / " + e.all + " tehty", back: "#/k/" + k.id }) +
       '<main class="view">' +
       (e.all ? "" : '<div class="alert info">' + icon("alert") + "<div>Katselmussuunnitelmaa ei ole. Sen saa Clauden lähtötietopaketista, kun tarjousta tai tutkimussuunnitelmaa ei vielä ole.</div></div>" +
         '<button type="button" class="btn btn-block" data-perus="1" style="margin-bottom:12px">' + icon("list") + "Käytä perushaastattelua</button>") +

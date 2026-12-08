@@ -85,9 +85,11 @@
       const sama = (k.suunnitelma || []).some((x) => x.menetelma === mid && norm(x.kuvaus) === norm(kuvaus) && !x.pois);
       const kuv = id ? kuvaus : [p.menetelma, kuvaus].filter(Boolean).join(": ");
       const naytteet = mid === "avaus" ? (parseInt(p.naytteet, 10) || 0) : 0;      // näytteet rakenneavauksista samassa kohdassa
+      // K3.23: vaiheistettu suunnitelma (Kalkkinokantie 8.12.2026): vaihe 2 tehdään vain, jos alkututkimus tukee tarvetta
+      const vaihe = parseInt(p.vaihe, 10) || 1, ehto = String(p.ehto || "").trim();
       if (p.naytteet && mid !== "avaus") varoitukset.push("Näytemäärä ohitettiin kohdasta ”" + M.menetelma(mid).nimi + "”: näytteet avauksista kuuluvat rakenneavauksen kohtaan.");
-      lisa({ t: "kohta", ryhma: "Tutkimussuunnitelma", menetelma: mid, maara, naytteet, kuvaus: kuv, tila: p.tila || "",
-        otsikko: M.menetelma(mid).nimi + (maara ? " × " + maara : "") + (naytteet ? " + " + naytteet + " näytettä" : "") + (kuv ? ": " + kuv : ""), ote: lahdeTeksti(p), valittu: !sama, huom: sama ? "Sama kohta on jo suunnitelmassa" : "" });
+      lisa({ t: "kohta", ryhma: "Tutkimussuunnitelma", menetelma: mid, maara, naytteet, kuvaus: kuv, tila: p.tila || "", vaihe, ehto,
+        otsikko: (vaihe > 1 ? "Vaihe " + vaihe + ", tarvittaessa: " : "") + M.menetelma(mid).nimi + (maara ? " × " + maara : "") + (naytteet ? " + " + naytteet + " näytettä" : "") + (kuv ? ": " + kuv : ""), ote: lahdeTeksti(p), valittu: !sama, huom: sama ? "Sama kohta on jo suunnitelmassa" : "" });
     });
     // Kerrokset ja tilat
     (j.kerrokset || []).forEach((e) => {
@@ -205,7 +207,8 @@
     valitut.filter((e) => e.t === "kohde").forEach((e) => { k[e.k] = e.arvo; if (e.k === "nimi") delete k.nimiTilapainen; n++; });
     valitut.filter((e) => e.t === "kohta").forEach((e) => {
       k.suunnitelma.push(Object.assign({ id: DB.uid("p_"), menetelma: e.menetelma, kuvaus: [e.kuvaus, e.tila].filter(Boolean).join(", "), maara: e.maara, tilaId: null, pois: null, lahde: "claude" },
-        e.naytteet ? { naytteet: e.naytteet } : {}));
+        e.naytteet ? { naytteet: e.naytteet } : {},
+        e.vaihe > 1 ? { vaihe: e.vaihe, odottaa: { ehto: e.ehto || "tehdään, jos alkututkimus tukee tutkimustarvetta" } } : {}));
       n++;
     });
     valitut.filter((e) => e.t === "raportti").forEach((e) => { Raportit.aseta(k, e.id, e.ote || "lähtötietopaketti"); n++; });
@@ -381,7 +384,7 @@
       (hu.length ? '<div class="alert info" style="margin:0 0 10px">' + icon("alert") + "<div><b>Huomioitavaa</b><ul style=\"margin:4px 0 0;padding-left:18px\">" +
         hu.map((h) => "<li>" + esc(h.teksti) + (h.lahde ? ' <span class="hint">(' + esc(h.lahde.replace(/^”[^”]*”\s*·\s*/, "")) + ")</span>" : "") + "</li>").join("") + "</ul></div></div>" : "") +
       (l.length ? '<p class="hint" style="margin:0 0 8px">' + esc(l.slice(0, 6).map((x) => x.nimi).join(", ") + (l.length > 6 ? " …" : "")) + "</p>"
-        : '<p class="hint" style="margin:0 0 8px">Anna tarjous, piirustukset ja muut asiakirjat Clauden Lähtötiedot-projektille ja tuo sen paketti tähän. Sovellus täyttää suunnitelman, kerrokset, tilat ja kuntoarvion tiedot.</p>') +
+        : '<p class="hint" style="margin:0 0 8px">Anna tarjous, piirustukset ja muut asiakirjat Claudelle (taito pbm-lahtotiedot) ja tuo sen paketti tähän. Sovellus täyttää suunnitelman, kerrokset, tilat ja kuntoarvion tiedot.</p>') +
       '<button class="btn btn-primary btn-block" data-act="paketti">' + icon("download") + "Tuo Clauden lähtötietopaketti</button>" +
       "</div></section>";
   }

@@ -218,6 +218,7 @@
       tutkimussuunnitelma: k.suunnitelma.map((p) => ({
         menetelma: M.menetelma(p.menetelma).nimi, tarkennus: p.kuvaus, maara: p.maara || 1,
         tehty: Model.kohtaTehty(p), ...(p.naytteet ? { naytteita: p.naytteet, naytteita_otettu: Model.kohtaNaytteet(p) } : {}), jatetaan_pois: p.pois ? p.pois.syy : null,
+        ...(p.vaihe > 1 ? { vaihe: p.vaihe, ehto: p.odottaa ? p.odottaa.ehto : null, aloitettu: !Model.kohtaOdottaa(p) } : {}),
         havainnot: S.havainnot.filter((h) => h.suunnitelmaId === p.id).map((h) => RN(h))
       })),
       tilat: k.tilat.map((t) => {
@@ -315,7 +316,7 @@
       L.push("");
       j.tutkimussuunnitelma.forEach((p) => {
         L.push("- " + p.menetelma + (p.tarkennus ? ": " + p.tarkennus : "") + ". " +
-          (p.jatetaan_pois ? "Jätetty pois, syy: " + p.jatetaan_pois : "Tehty " + p.tehty + " / " + p.maara + (p.naytteita ? ", näytteet " + p.naytteita_otettu + " / " + p.naytteita : "") + (p.havainnot.length ? " (" + p.havainnot.join(", ") + ")" : "")));
+          (p.jatetaan_pois ? "Jätetty pois, syy: " + p.jatetaan_pois : p.vaihe > 1 && !p.aloitettu ? "Vaihe " + p.vaihe + ", ei aloitettu (" + (p.ehto || "tarvittaessa") + ")" : (p.vaihe > 1 ? "Vaihe " + p.vaihe + ". " : "") + "Tehty " + p.tehty + " / " + p.maara + (p.naytteita ? ", näytteet " + p.naytteita_otettu + " / " + p.naytteita : "") + (p.havainnot.length ? " (" + p.havainnot.join(", ") + ")" : "")));
       });
       L.push("");
     }
@@ -496,6 +497,10 @@
     "3. Tilat, joiden tila on \"Ei tutkittu\", \"Ei pääsyä\" tai \"Ei kuulu\n" +
     "   tutkimukseen\", ja pois jätetyt suunnitelman kohdat kirjataan raporttiin\n" +
     "   rajauksina syineen. Niistä ei esitetä kuntoa koskevia päätelmiä.\n" +
+    "   Myöhemmän vaiheen kohdat, joita ei aloitettu (tutkimussuunnitelma: vaihe 2,\n" +
+    "   aloitettu false), eivät ole puutteita eivätkä rajauksia: ne tehdään, jos\n" +
+    "   tulokset tukevat tarvetta. Raportissa niistä kerrotaan toimenpiteissä\n" +
+    "   ehdotuksena, jos havainnot sitä tukevat; muuten todetaan, ettei tarvetta ole.\n" +
     "4. Jos jokin tieto puuttuu, se merkitään puuttuvaksi. Puuttuvaa tietoa ei\n" +
     "   täydennetä oletuksilla. Sen, minkä havaintotekstistä tai kuvista voi\n" +
     "   päätellä, saa täydentää ehdotuksena (merkitään tarkistettavaksi). \"Ei\n" +

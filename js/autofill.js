@@ -367,7 +367,9 @@
     // Oma menetelmä ensin; näyte voi kuulua myös rakenneavauksen kohtaan (avaus + näyte per avaus)
     const omat = k.suunnitelma.filter((p) => p.menetelma === h.menetelma && !p.pois);
     const avaukset = h.menetelma === "nayte" ? k.suunnitelma.filter((p) => !p.pois && p.menetelma === "avaus" && p.naytteet) : [];
-    const same = (h.kentat && h.kentat.avaus) ? avaukset.concat(omat) : omat.concat(avaukset);
+    // K3.23: myöhemmän vaiheen odottava kohta vasta viimeisenä (kirjaus siihen aloittaa vaiheen)
+    const same = ((h.kentat && h.kentat.avaus) ? avaukset.concat(omat) : omat.concat(avaukset))
+      .map((p, i) => [p, i]).sort((a, b) => (Model.kohtaOdottaa(a[0]) - Model.kohtaOdottaa(b[0])) || a[1] - b[1]).map((x) => x[0]);
     const itse = (p) => (h.suunnitelmaId === p.id ? 1 : 0);
     const auki = (p) => p.menetelma === h.menetelma ? Model.kohtaTehty(p) - itse(p) < (p.maara || 1) : Model.kohtaNaytteet(p) - itse(p) < p.naytteet;
     let pick = null;
@@ -432,7 +434,7 @@
     const out = {};
     k.suunnitelma.forEach((p) => {
       if (p.pois || !p.menetelma || M.menetelma(p.menetelma).kohdetaso) return;
-      if (Model.kohtaTehty(p) >= (p.maara || 1)) return;
+      if (Model.kohtaTehty(p) >= (p.maara || 1) || Model.kohtaOdottaa(p)) return;   // K3.23: vaihe 2 ei ohjaa tunnistusta
       const tilassa = !!(tila && (p.tilaId === tila.id || (tun && new RegExp("(^|[^0-9a-zåäö])" + tun.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "([^0-9a-zåäö]|$)", "u").test(String(p.kuvaus || "").toLowerCase()))));
       out[p.menetelma] = out[p.menetelma] || tilassa;
     });

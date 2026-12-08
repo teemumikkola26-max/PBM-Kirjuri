@@ -21,7 +21,8 @@
   /* Suunnitelman menetelmät (pois jätetyt ohitetaan) ja tutkijan lisäämät */
   function menetelmat() {
     const k = S.kohde, t = tila(), ids = [];
-    k.suunnitelma.filter((p) => !p.pois).forEach((p) => { if (!ids.includes(p.menetelma)) ids.push(p.menetelma); if (p.naytteet && !ids.includes("nayte")) ids.push("nayte"); });
+    // K3.23: myöhemmän vaiheen kalusto vasta, kun vaihe alkaa
+    k.suunnitelma.filter((p) => !p.pois && !Model.kohtaOdottaa(p)).forEach((p) => { if (!ids.includes(p.menetelma)) ids.push(p.menetelma); if (p.naytteet && !ids.includes("nayte")) ids.push("nayte"); });
     if (window.Raportit) Raportit.kalustoMenetelmat(k).forEach((id) => { if (!ids.includes(id)) ids.push(id); });      // raportin menetelmä (K3.3)
     (t.menetelmat || []).forEach((id) => { if (!ids.includes(id)) ids.push(id); });
     return ids.filter((id) => M.MENETELMAT.some((m) => m.id === id));

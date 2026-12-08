@@ -1170,3 +1170,7 @@ a.row.u-kal,a.row.u-lt{background:var(--raised);border:1px solid var(--line);bor
 .lk-nuoli.sel::before{background:#d97706}
 .lk-nuoli.sel::after{border-bottom-color:#d97706}
 .lk-nro{position:absolute;left:0;top:-66px;transform:translate(-50%,-50%) rotate(calc(-1 * var(--r,0deg)));font-style:normal;font-size:10px;font-weight:700;line-height:1;color:#fff;background:var(--lk);border:1.5px solid #fff;border-radius:8px;padding:2px 4px;min-width:16px;text-align:center;box-shadow:0 1px 2px rgba(0,0,0,.3)}
+
+/* K3.23: vaiheistettu suunnitelma */
+.pl-vaihe{margin:14px 4px 4px;font-size:12px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted,#6b6b6b)}
+.pl-vaihe span{display:block;text-transform:none;letter-spacing:0;font-weight:400;margin-top:2px}

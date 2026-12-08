@@ -166,7 +166,9 @@
       if (M.menetelma(p.menetelma).laskenta === "asunto") return new Set(linked.map((h) => String(h.kentat.asunto || h.id).toUpperCase())).size;
       return linked.length;
     },
-    kohtaValmis(p) { return !!p.pois || (Model.kohtaTehty(p) >= (p.maara || 1) && Model.kohtaNaytteet(p) >= (p.naytteet || 0)); },
+    kohtaValmis(p) { return !!p.pois || Model.kohtaOdottaa(p) || (Model.kohtaTehty(p) >= (p.maara || 1) && Model.kohtaNaytteet(p) >= (p.naytteet || 0)); },
+    /* K3.23: myöhemmän vaiheen ehdollinen kohta, jota ei ole aloitettu (ensimmäinen kirjaus aloittaa sen) */
+    kohtaOdottaa(p) { return !!(p && p.odottaa && !p.pois && !S.havainnot.some((h) => h.suunnitelmaId === p.id)); },
     /* Rakenneavaus + näytteet samassa kohdassa: "rakenneavaus 4 kpl, näyte jokaisesta" */
     kohtaNaytteet(p) { return p.naytteet ? S.havainnot.filter((h) => h.suunnitelmaId === p.id && h.menetelma === "nayte").length : 0; },
     kohtaSopii(p, mid) { return !!p && (p.menetelma === mid || (mid === "nayte" && p.menetelma === "avaus" && (p.naytteet || 0) > 0)); },
@@ -180,9 +182,11 @@
     },
 
     edistyminen() {
-      const all = S.kohde.suunnitelma.length;
-      const done = S.kohde.suunnitelma.filter(Model.kohtaValmis).length;
-      return { all, done };
+      // K3.23: odottavat myöhemmän vaiheen kohdat lasketaan erikseen (eivät ole tehtyjä eivätkä avoimia)
+      const odottaa = S.kohde.suunnitelma.filter(Model.kohtaOdottaa).length;
+      const all = S.kohde.suunnitelma.length - odottaa;
+      const done = S.kohde.suunnitelma.filter((p) => Model.kohtaValmis(p) && !Model.kohtaOdottaa(p)).length;
+      return { all, done, odottaa };
     },
 
     url(fileId) {
@@ -476,16 +480,23 @@
     const auki = S.uAuki || null;
     const kohdanKirjaukset = (p) => S.havainnot.filter((h) => h.suunnitelmaId === p.id);
     let plan = "";
-    for (const p of k.suunnitelma) {
+    const odottavat = k.suunnitelma.filter((p) => Model.kohtaOdottaa(p));
+    let vaiheOts = false;
+    for (const p of k.suunnitelma.filter((p) => !Model.kohtaOdottaa(p)).concat(odottavat)) {
+      if (!vaiheOts && Model.kohtaOdottaa(p)) {   // K3.23
+        vaiheOts = true;
+        plan += '<div class="pl-vaihe">Vaihe ' + (p.vaihe || 2) + ", tarvittaessa" + (p.odottaa.ehto ? '<span>' + esc(p.odottaa.ehto) + "</span>" : "") + "</div>";
+      }
       const valmis = Model.kohtaValmis(p), m = M.menetelma(p.menetelma);
       const hs = kohdanKirjaukset(p);
       const puute = hs.filter((h) => Check.havaintoPuutteet(h).length).length;
-      const tila = p.pois ? "pois" : puute ? "puute" : valmis ? "valmis" : "kesken";   // K3.7: punainen vain puutteelle
-      const merkki = tila === "valmis" ? '<span class="pl-m ok">' + icon("check") + "</span>" : tila === "puute" ? '<span class="pl-m puute">!</span>' : tila === "pois" ? '<span class="pl-m pois">–</span>' : '<span class="pl-m ' + tila + '"></span>';
+      const odottaa = Model.kohtaOdottaa(p);
+      const tila = p.pois ? "pois" : odottaa ? "odottaa" : puute ? "puute" : valmis ? "valmis" : "kesken";   // K3.7: punainen vain puutteelle
+      const merkki = tila === "valmis" ? '<span class="pl-m ok">' + icon("check") + "</span>" : tila === "puute" ? '<span class="pl-m puute">!</span>' : tila === "pois" || tila === "odottaa" ? '<span class="pl-m pois">–</span>' : '<span class="pl-m ' + tila + '"></span>';
       const maaraTxt = m.kuntoarvio && window.Kuntoarvio && Kuntoarvio.aktiivinen() ? (() => { const e = Kuntoarvio.edistyminen(); return e.n + "/" + e.all; })()
-        : m.akk && window.AKK && !p.pois ? (() => { const e = AKK.edistyminen(); return e.n + "/" + e.all; })() : p.pois ? "pois" : Model.kohtaTehty(p) + "/" + (p.maara || 1);
+        : m.akk && window.AKK && !p.pois ? (() => { const e = AKK.edistyminen(); return e.n + "/" + e.all; })() : p.pois ? "pois" : odottaa ? "vaihe " + (p.vaihe || 2) : Model.kohtaTehty(p) + "/" + (p.maara || 1);
       const nayt = p.naytteet && !p.pois ? "näytteet " + Model.kohtaNaytteet(p) + "/" + p.naytteet : "";
-      const ala = p.pois ? "Ei tehdä: " + p.pois.syy : puute ? "Raporttia varten vielä " + puute : [p.kuvaus || "", nayt].filter(Boolean).join(" · ");
+      const ala = p.pois ? "Ei tehdä: " + p.pois.syy : odottaa ? [p.kuvaus || "", nayt].filter(Boolean).join(" · ") : puute ? "Raporttia varten vielä " + puute : [p.kuvaus || "", nayt].filter(Boolean).join(" · ");
       const onAuki = auki === p.id;
       plan += '<div class="pl-kohta' + (onAuki ? " auki" : "") + '"><button class="row pl-row ' + tila + '" data-act="uKohta" data-id="' + p.id + '">' + merkki +
         '<div class="grow"><div class="t">' + esc(m.nimi) + "</div>" + (ala ? '<div class="s">' + esc(ala) + "</div>" : "") + "</div>" +
@@ -507,7 +518,7 @@
     const suunnitelma = k.suunnitelma.length
       ? '<section class="card u-suun"><div class="card-b"><div class="u-rivi"><h2 class="grow">Tutkimussuunnitelma</h2><span class="u-luku">' + pr.done + "/" + pr.all + "</span></div>" +
         '<div class="u-palkki"><span style="width:' + pros + '%"></span></div>' +
-        '<div class="u-sub">' + pr.done + " tehty · " + (pr.all - pr.done) + " avoinna" + (puuteN ? " · raporttia varten vielä " + puuteN : "") + "</div></div>" +
+        '<div class="u-sub">' + pr.done + " tehty · " + (pr.all - pr.done) + " avoinna" + (pr.odottaa ? " · " + pr.odottaa + " tarvittaessa" : "") + (puuteN ? " · raporttia varten vielä " + puuteN : "") + "</div></div>" +
         plan + muutHtml + "</section>"
       : (muut.length ? '<section class="card u-suun"><div class="card-b"><div class="u-rivi"><h2 class="grow">Kirjaukset</h2><span class="u-luku">' + muut.length + "</span></div></div>" + muutHtml + "</section>" : "");
 
