@@ -28,6 +28,11 @@
     wrap.classList.add("zoomable");
     const img = inner.querySelector("img");
     const st = Object.assign({ z: 1, x: 0, y: 0, full: false }, saved.get(key) || {});
+    // K3.18: terävä pohjakuva zoomattaessa (PDF-pohja piirretään näkyvältä osin uudelleen)
+    const terava = opts.kerros && window.PohjaTerava ? PohjaTerava.liita(wrap, inner, img, opts.kerros) : null;
+    // Ele käynnissä: kerros GPU:lle (sulava siirto); eleen jälkeen pois, jolloin selain piirtää kuvan zoomatussa koossa tarkkana
+    let wcAjastin = null;
+    const liikkuu = () => { inner.style.willChange = "transform"; clearTimeout(wcAjastin); wcAjastin = setTimeout(() => { inner.style.willChange = "auto"; }, 220); };
     if (!opts.fullscreen) st.full = false;
 
     const ctr = document.createElement("div");
@@ -64,6 +69,8 @@
       const fb = ctr.querySelector('[data-z="full"]');
       if (fb) { fb.innerHTML = icon(st.full ? "close" : "expand"); fb.setAttribute("aria-label", st.full ? "Sulje koko näyttö" : "Koko näyttö"); }
       saved.set(key, { z: st.z, x: st.x, y: st.y, full: st.full });
+      liikkuu();
+      if (terava) terava(st);
     }
     // Zoomaus pisteeseen (px, py ikkunan koordinaateissa)
     function zoomAt(z2, cx, cy) {

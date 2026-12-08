@@ -164,7 +164,8 @@
 
   /* Menetelmäkohtaiset lisätiedot, joita taulukossa ei ole */
   // K3.16: lampokuvaus 3 (kenttä Lämpökuvat), sisailma 2 (K3.15:n absoluuttinen kosteus myös aiempiin asennuksiin)
-  const VERSIOT = { pintakosteus: 2, rh: 4, nayte: 4, merkkiaine: 2, lampokuvaus: 3, paine: 2, mtk: 2, asuntokauppa: 2, sisailma: 2 };
+  // K3.18: käyttötestin v2 esikokeilu (Teemu 7.12.2026): sanelutyylien sanoja merkkiaineeseen, ilmamäärään, tiiveyteen, radoniin, hetkelliseen RH:hon ja PID:hen
+  const VERSIOT = { pintakosteus: 2, rh: 4, nayte: 4, merkkiaine: 3, lampokuvaus: 4, paine: 2, mtk: 2, asuntokauppa: 2, sisailma: 2, ilmamaara: 2, tiiviys: 2, radon_purkki: 2, hetkkost: 2, pid: 2 };
   const MENETELMA_LISA = {
     nayte: { tulosVapaa: true },
     mtk: { lomake: true, laskenta: "asunto", sisaltaa: ["pintakosteus", "aisti"] },
@@ -182,15 +183,15 @@
   const KENTTA_LISA = {
     "rh.tapa": { ow: [["porarei", "Porareikä"], ["näytepal", "Näytepala"]], kaikkialla: true },
     "rh.rakenne": { sanat: ["rakenne", "rakenteena", "rakenne mittauspisteen"] },
-    "merkkiaine.luokka": { kaikkialla: true, ow: [["ei merkkiainevuoto", "Ei vuotoa"], ["ei vuoto", "Ei vuotoa"], ["vuotoa ei", "Ei vuotoa"], ["pistemäi", "Pistemäinen ilmavuoto"], ["vähäi", "Vähäinen ilmavuoto"], ["merkittäv", "Merkittävä ilmavuoto"]] },
+    "merkkiaine.luokka": { kaikkialla: true, ow: [["ei merkkiainevuoto", "Ei vuotoa"], ["ei vuoto", "Ei vuotoa"], ["vuotoa ei", "Ei vuotoa"], ["pistemäi", "Pistemäinen ilmavuoto"], ["yksittäi", "Pistemäinen ilmavuoto"], ["paikallinen", "Pistemäinen ilmavuoto"], ["vähäi", "Vähäinen ilmavuoto"], ["lievä", "Vähäinen ilmavuoto"], ["heikko", "Vähäinen ilmavuoto"], ["merkittäv", "Merkittävä ilmavuoto"], ["voimakka", "Merkittävä ilmavuoto"], ["voimakas", "Merkittävä ilmavuoto"], ["runsas", "Merkittävä ilmavuoto"], ["runsaasti", "Merkittävä ilmavuoto"]] },
     "lampokuvaus.vaihe": { kaikkialla: true, ow: [["alipaineist", "Alipaineistettuna"], ["normaali", "Normaali käyttötilanne"], ["käyttötilan", "Normaali käyttötilanne"]] },
     "lampokuvaus.rh": { sanat: ["suhteellinen kosteus", "kosteus", "rh"] },
     "ilmamaara.laite": { kaikkialla: true, ow: [["paine-eromit", "Paine-eromittari"], ["paine-erolla", "Paine-eromittari"], ["siipipyör", "Siipipyöräanemometri"], ["anemometr", "Siipipyöräanemometri"]] },
     "ilmamaara.suunta": { kaikkialla: true, ow: [["tuloilma", "Tulo"], ["poistoilma", "Poisto"], ["tulo", "Tulo"], ["poisto", "Poisto"]] },
     "ilmamaara.mitattu": { sanat: ["mitattu", "ilmamäärä", "mittasi", "mitattiin"] },
-    "ilmamaara.suunniteltu": { sanat: ["suunniteltu", "suunnitteluarvo", "mitoitus"] },
+    "ilmamaara.suunniteltu": { sanat: ["suunniteltu", "suunnitteluarvo", "mitoitus", "suunnitelma", "suunnitelmassa", "suunnitelman mukaan", "iv-suunnitelma"] },
     "tiiviys.q50": { sanat: ["q50", "ilmanvuotoluku"] }, "tiiviys.n50": { sanat: ["n50", "ilmanvaihtuvuus"] },
-    "tiiviys.lattiaala": { sanat: ["lattiapinta-ala", "lattiapinta", "lattia-ala", "pinta-ala"] }, "tiiviys.vaippa": { sanat: ["vaipan ala", "vaippa", "vaipan"] }, "tiiviys.tilavuus": { sanat: ["ilmatilavuus", "tilavuus"] },
+    "tiiviys.lattiaala": { sanat: ["lattiapinta-ala", "lattiapinta", "lattia-ala", "pinta-ala", "lattiaa", "lattia"] }, "tiiviys.vaippa": { sanat: ["vaipan ala", "vaippa", "vaipan"] }, "tiiviys.tilavuus": { sanat: ["ilmatilavuus", "tilavuus"] },
     "sisailma.t": { sanat: ["lämpötila", "lämpöä"] }, "sisailma.rh": { sanat: ["suhteellinen kosteus", "kosteus", "rh"] }, "sisailma.co2": { sanat: ["hiilidioksidi", "co2"] },
     "puukosteus.arvo": { sanat: ["kosteuspitoisuus", "puun kosteus", "lukema", "kosteus"] },
     "kalvopaksuus.mitattu": { sanat: ["mitattu", "kalvopaksuus", "paksuus"] }, "kalvopaksuus.vaatimus": { sanat: ["vaatimus", "valmistajan vaatimus"] },
@@ -199,15 +200,16 @@
     "hetkkost.rh": { sanat: ["suhteellinen kosteus", "kosteus", "rh"] }, "hetkkost.t": { sanat: ["lämpötila", "lämpöä"] },
     "melu.laeq": { sanat: ["laeq", "äänitaso", "melutaso"] }, "melu.kesto": { sanat: ["kesto", "mittausaika", "kesti"] },
     "melu.tausta": { kaikkialla: true, ow: [["ei voitu analysoi", "Ei voitu analysoida"], ["taustamelu analysoi", "Analysoitu"]] },
-    "radon_purkki.purkki": KOODI(["radonpurk", "purkki", "purkin"]),
+    "radon_purkki.purkki": KOODI(["radonpurk", "purkki", "purkin", "numero"]),
+    "radon_purkki.alku": { sanat: ["alkoi", "aloitettiin", "alkaa", "aloitus", "asennettiin", "laitettiin", "alku"] }, "radon_purkki.loppu": { sanat: ["päättyi", "päättyy", "loppui", "lopetettiin", "haetaan", "loppuu"] },
     "radon_jatkuva.max": { sanat: ["korkein", "huippu", "maksimi"] }, "radon_jatkuva.ka": { sanat: ["keskiarvo", "keskimäärin"] },
     "vss.putoaminen": { sanat: ["putoamisaika", "paineen putoamis", "putosi"] }, "vss.paine": { sanat: ["koepaine", "paine"] },
     "vss.tiivis": { kaikkialla: true, ow: [["ei tiivis", "Ei"], ["epätiivis", "Ei"], ["vuotaa", "Ei"], ["tiivis", "Kyllä"]] },
     "vetokoe.halkaisija": { sanat: ["halkaisija", "halkaisijaltaan"] }, "vetokoe.kuorma": { sanat: ["murtokuorma", "kuorma", "murtui kuormalla"] },
     "vetokoe.lujuus": { kaava: "vetolujuus" },
     "vetokoe.murtotapa": { kaikkialla: true, ow: [["adheesio", "Adheesiomurtuma"], ["koheesio", "Koheesiomurtuma"], ["liimauks", "Osittain liimauksesta"], ["liimasta", "Osittain liimauksesta"]] },
-    "pid.kohta": { kaikkialla: true, ow: [["huoneilma", "Huoneilma"], ["porarei", "Porareikä"], ["rako", "Pinta tai rako"], ["pinnasta", "Pinta tai rako"]] },
-    "pid.lukema": { sanat: ["lukema", "pid", "näytti"] }, "pid.tausta": { sanat: ["taustataso", "tausta", "huoneilma"] },
+    "pid.kohta": { kaikkialla: true, ow: [["porarei", "Porareikä"], ["rako", "Pinta tai rako"], ["pinnasta", "Pinta tai rako"], ["huoneilma", "Huoneilma"]] },   // K3.18: porareikä ennen huoneilmaa (taustataso mainitaan huoneilmasta)
+    "pid.lukema": { sanat: ["lukema", "pid", "näytti", "näyttää"] }, "pid.tausta": { sanat: ["taustataso", "tausta", "huoneilma"] },
     "savukoe.tarkoitus": { kaikkialla: true, ow: [["vaihtuvuu", "Ilman vaihtuvuus"], ["leviä", "Ilman leviäminen"], ["epätiiv", "Epätiiveyskohdat"], ["vuotokoh", "Epätiiveyskohdat"]] }
   };
   const NAYTE_LISA = {

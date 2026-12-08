@@ -201,6 +201,11 @@
       })
     }));
   }
+  /* Kertamittauksen ajankohta paikallisessa ajassa (esim. ilmanvaihdon käyntitila): "4.12.2026 klo 14.30" */
+  function kloTeksti(t) {
+    const d = new Date(t), z = (n) => String(n).padStart(2, "0");
+    return d.getDate() + "." + (d.getMonth() + 1) + "." + d.getFullYear() + " klo " + d.getHours() + "." + z(d.getMinutes());
+  }
   function buildJson(paths, puutteet, keskenerainen) {
     const k = S.kohde;
     return {
@@ -250,8 +255,13 @@
           tutkijan_alustava_tulkinta: h.tulkinta || "",
           ei_tiedossa: (h.eiTiedossa || []).map((x) => { const f = /^k:/.test(x) ? M.kentta(h, x.slice(2).split(":")[0]) : null; return f ? f.l : x; }),
           kuvat: paths.kuvat[h.id] || [],
+          // K3.21: kuvassa näkyvät tiedot, joita ei kirjoitettu kentällä: tekoäly lukee arvon kuvasta
+          luetaan_kuvista: window.Kuvasta ? Kuvasta.kuvasta(h).map((x) => ({ kentta: x.f.l, yksikko: x.f.u || null, mita: Kuvasta.asetus(h, x.f).mita,
+            kuvat: x.kuvat.map((id) => (paths.kuvaPolku || {})[id]).filter(Boolean),
+            peruste: x.lahde === "tutkija" ? "tutkija vahvisti kentällä, että tieto näkyy kuvassa" : "Kirjuri tunnisti kuvasta välineen, jonka näytöltä tieto luetaan" })) : [],
           aanitteet: paths.aanitteet[h.id] || [],
-          kirjattu: new Date(h.created).toISOString()
+          kirjattu: new Date(h.created).toISOString(),
+          kirjattu_klo: kloTeksti(h.created)
         };
       }),
       olosuhdeseuranta: seurantaJson(),
@@ -330,6 +340,8 @@
       if (h.tunnistettu_sanelusta && h.tunnistettu_sanelusta.length) L.push("- Sovellus tunnisti sanelusta (tutkija ei muuttanut): " + h.tunnistettu_sanelusta.join(", "));
       if (s.pohjapiirros) L.push("- Pohjapiirroksessa: " + s.kerros + ", merkki " + h.tunnus);
       if (h.kuvat.length) L.push("- Kuvat: " + h.kuvat.join(", "));
+      if (h.kirjattu_klo) L.push("- Kirjattu: " + h.kirjattu_klo);
+      (h.luetaan_kuvista || []).forEach((x) => L.push("- " + x.kentta + ": luetaan kuvasta" + (x.kuvat.length ? " " + x.kuvat.join(", ") : "") + " (" + x.mita + "; " + x.peruste + ")"));
       if (h.aanitteet.length) L.push("- Äänitteet: " + h.aanitteet.join(", "));
       h.tiedot.forEach((r) => L.push("- " + r.kentta + ": " + fmtNum(r.arvo) + (r.yksikko ? " " + r.yksikko : "")));
       L.push("");
@@ -434,13 +446,19 @@
       L.push("");
       L.push(j.lampokuvaus.selite);
       L.push("");
-      L.push("Kuvausolosuhteet: sisälämpötila " + f(o.sisalampotila_C, "°C") + ", ulkolämpötila " + f(o.ulkolampotila_C, "°C") + ", painesuhde " + f(o.painesuhde_Pa, "Pa") +
-        ", sisäilman RH " + f(o.suhteellinen_kosteus_pros, "%") + ", vaihe: " + (o.vaihe || "–") + ".");
+      const olorivi = (x) => "sisälämpötila " + f(x.sisalampotila_C, "°C") + ", ulkolämpötila " + f(x.ulkolampotila_C, "°C") + ", painesuhde " + f(x.painesuhde_Pa, "Pa") +
+        ", sisäilman RH " + f(x.suhteellinen_kosteus_pros, "%");
+      if (j.lampokuvaus.olosuhteet_vaiheittain) {   // K3.19: kuvaus useassa vaiheessa
+        L.push("Kuvausolosuhteet vaiheittain:");
+        L.push("");
+        j.lampokuvaus.olosuhteet_vaiheittain.forEach((x) => L.push("- " + (x.vaihe || "–") + ": " + olorivi(x) + "."));
+      } else L.push("Kuvausolosuhteet: " + olorivi(o) + ", vaihe: " + (o.vaihe || "–") + ".");
       L.push("");
-      L.push("| Tunnus | Kerros | Tila | Kuvauskohta | Kuvaussuunta | Kameran kuva | Huomio |");
-      L.push("|---|---|---|---|---|---|---|");
+      const vs = !!j.lampokuvaus.olosuhteet_vaiheittain;
+      L.push("| Tunnus | Kerros | Tila | Kuvauskohta | Kuvaussuunta | Kameran kuva |" + (vs ? " Vaihe |" : "") + " Huomio |");
+      L.push("|---|---|---|---|---|---|" + (vs ? "---|" : "") + "---|");
       j.lampokuvaus.kuvat.forEach((x) => L.push("| " + x.tunnus + " | " + (x.kerros || "–") + " | " + (x.tila || "–") + " | " + (x.samasta_kohdasta || "oma") + " | " +
-        (x.kuvaussuunta || (x.suunta_astetta_pohjakuvassa != null ? "nuoli pohjakuvassa" : "– (ei merkitty)")) + " | " + (x.kameran_kuva || "–") + " | " + (x.huomio || "") + " |"));
+        (x.kuvaussuunta || (x.suunta_astetta_pohjakuvassa != null ? "nuoli pohjakuvassa" : "– (ei merkitty)")) + " | " + (x.kameran_kuva || "–") + " |" + (vs ? " " + (x.vaihe || "–") + " |" : "") + " " + (x.huomio || "") + " |"));
       L.push("");
     }
     if (j.avoimet_puutteet.length) {
@@ -514,11 +532,12 @@
     "   julkisivut ja tilojen yleisnäkymät. Niistä ei tehdä havaintoja eikä\n" +
     "   johtopäätöksiä; ne liitetään raporttiin kohteen kuvaukseen.\n" +
     "13. Vaihe (havainnot.json: vaihe). \"katselmus\" tarkoittaa, että kohteessa tehtiin\n" +
-    "   katselmus ilman tutkimussuunnitelmaa. Silloin laaditaan katselmusmuistio:\n" +
-    "   lähtötiedot, haastattelu (katselmus.kysymykset vastauksineen), kierroksen\n" +
-    "   havainnot, alustava riskiarvio ja ehdotus jatkotutkimuksista\n" +
-    "   tutkimussuunnitelmaa varten. Kuntoa koskevia johtopäätöksiä ei esitetä\n" +
-    "   pelkän katselmuksen perusteella. \"tutkimus\" = tavallinen tutkimusseloste.\n" +
+    "   katselmus ilman tutkimussuunnitelmaa. Silloin laaditaan katselmusraportti:\n" +
+    "   tausta ja tavoite (mitä haitasta tiedetään ja mitä ei, haastattelu eli\n" +
+    "   katselmus.kysymykset vastauksineen), havainnot tiloittain (kertamittaukset\n" +
+    "   kellonaikoineen, aiemmat tulokset samassa tilassa) ja toimenpiteet\n" +
+    "   (suositukset ja ehdolliset jatkotutkimukset). Kuntoa koskevia johtopäätöksiä\n" +
+    "   ei esitetä pelkän katselmuksen perusteella. \"tutkimus\" = tutkimusseloste.\n" +
     "14. Katselmuksen kysymykset, kierroksen kohdat ja aineistopyynnöt laadittiin\n" +
     "   ennen käyntiä lähtötiedoista. Vastaus on tutkijan kirjaama tieto käyttäjiltä\n" +
     "   tai huollolta (ei tutkijan havainto); esitä se haastattelutietona. Kohdat,\n" +
@@ -556,11 +575,21 @@
     "22. Lämpökuvaus (lampokuvaus): LK1, LK2 … ovat pohjakuvan merkintöjä siitä,\n" +
     "   mistä kohdasta ja mihin suuntaan lämpökuva otettiin (nuoli pohjapiirroksissa).\n" +
     "   Lämpökuvat ovat lämpökameran tiedostoissa; kameran_kuva yhdistää merkinnän\n" +
-    "   tiedostoon, jos tutkija on sen kirjannut. Kuvausolosuhteet on kirjattu kerran.\n" +
+    "   tiedostoon, jos tutkija on sen kirjannut. Kuvausolosuhteet on kirjattu kerran\n" +
+    "   kutakin vaihetta kohden (normaali käyttötilanne, alipaineistettuna). Jos kuvattiin\n" +
+    "   useassa vaiheessa, olosuhteet_vaiheittain ja kuvan vaihe kertovat, mitkä\n" +
+    "   olosuhteet kuuluvat millekin kuvalle.\n" +
     "   Kuvaussuunta ilmansuuntana vain, jos pohjakuvan pohjoinen on tiedossa.\n" +
     "   Samasta kohdasta otetut kuvat ovat pohjakuvassa yhtenä merkintänä (esim.\n" +
     "   LK1...LK5, kenttä samasta_kohdasta), ja nuolen kärjessä on kuvan numero.\n" +
-    "   Lämpökuvauskirjauksen kenttä Lämpökuvat viittaa näihin tunnuksiin.\n";
+    "   Lämpökuvauskirjauksen kenttä Lämpökuvat viittaa näihin tunnuksiin.\n" +
+    "23. Kuvasta luettavat tiedot (luetaan_kuvista): mittarin lukemaa, purkin numeroa\n" +
+    "   tai tulosnäyttöä ei ole kirjoitettu kentällä, koska se näkyy kuvassa. Lue arvo\n" +
+    "   mainitusta kuvasta raporttiin ehdotuksena (keltainen) ja viittaa kuvaan.\n" +
+    "   Peruste kertoo, vahvistiko tutkija kuvan vai tunnistiko Kirjuri kuvasta\n" +
+    "   välineen. Jos arvo ei erotu kuvasta, merkitse se puuttuvaksi (punainen).\n" +
+    "   Kirjattu arvo voittaa aina kuvan; jos ne poikkeavat, nosta ristiriita\n" +
+    "   tarkistettavaksi. Kertamittauksen ajankohta on kohdassa kirjattu_klo.\n";
 
   /* Viennin ajankohta: etusivu muistuttaa, jos kohteessa on vientiä uudempia muutoksia (puhelimen
      katoaminen tai rikkoutuminen ei vie kenttäpäivän työtä) */
@@ -590,6 +619,7 @@
           const p = "kuvat/" + RN(h) + "_" + (i + 1) + "." + ext(f.blob.type);
           zip.file(p, f.blob);
           paths.kuvat[h.id].push(p);
+          (paths.kuvaPolku = paths.kuvaPolku || {})[h.kuvat[i]] = p;   // K3.21: kuvasta luettavien tietojen viitteet
           backupFiles[f.id] = p;
           // Piirretty kuva: alkuperäinen ilman merkintöjä kansioon kuvat/alkuperaiset/
           const pr = (h.piirrokset || {})[h.kuvat[i]];

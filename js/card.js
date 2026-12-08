@@ -221,6 +221,8 @@
         const v = h.kentat[f.k];
         if (v != null && String(v).trim() !== "") chip("k:" + f.k, f.l, v + (f.u ? " " + f.u : ""));
       });
+      // K3.21: kuvassa näkyvät tiedot (luetaan raporttiin kuvasta)
+      if (window.Kuvasta) Kuvasta.kuvasta(h).forEach((x) => out.push('<button class="chip poim kuvasta" data-a="kuvastapois" data-k="' + esc(x.f.k) + '" aria-label="' + esc(x.f.l) + ': luetaan kuvasta. Napauta, jos ei näy kuvassa">' + icon("image") + "<span>" + esc(x.f.l) + "</span> <b>kuvasta</b></button>"));
       ["akkOsa", "kaOsa"].forEach((key) => {
         if (!h[key] || a[key] !== "sanelu") return;
         if (key === "akkOsa" && window.AKK) { const d = AKK.OSIOT.find((x) => x.id === h.akkOsa); if (d) chip(key, "Osio", d.luku + " " + d.nimi); }
@@ -246,8 +248,15 @@
       else if (x.tyyppi === "kohta") body = '<label class="field"><span>Tutkimussuunnitelman kohta</span><select data-a="kohta">' + kohtaOptions() + "</select></label>";
       else if (x.tyyppi === "tyyppikilpi") body = '<p style="margin:0">Kuvaa laitteen tyyppikilpi tai sanele merkki, malli ja valmistusvuosi. Tiedolla asennusta voi verrata valmistajan ohjeeseen. Paina OK, kun tyyppikilpi on kuvattu.</p>';
       else if (x.tyyppi === "kentta") body = '<div class="grid2">' + fieldHtml(x.f, h.kentat[x.f.k] != null ? h.kentat[x.f.k] : "", false, false) + "</div>";
+      else if (x.tyyppi === "kuvasta") {   // K3.21: tarkistuskohta: riittää, että tieto näkyy kuvassa
+        const a = Kuvasta.asetus(h, x.f), kuvia = h.kuvat.length;
+        body = '<p style="margin:0 0 8px">' + (kuvia ? "Jos tieto näkyy kuvassa, sitä ei tarvitse kirjoittaa: raporttiluonnokseen se luetaan kuvasta."
+          : "Ota kuva: " + esc(a.mita) + ". Raporttiluonnokseen tieto luetaan kuvasta. Voit myös sanella tai kirjoittaa sen.") + "</p>" +
+          (kuvia ? '<button type="button" class="btn btn-primary btn-block" data-a="kuvassa" data-k="' + esc(x.f.k) + '" style="margin-bottom:8px">' + icon("ok") + "Näkyy kuvassa</button>" : "") +
+          '<div class="grid2">' + fieldHtml(x.f, "", false, false) + "</div>";
+      }
       else if (x.tyyppi === "taulukko") body = tableHtml(x.f, false);
-      const hint = x.f && window.FieldFill ? FieldFill.hint(x.f) : "";
+      const hint = x.f && window.FieldFill && x.tyyppi !== "kuvasta" ? FieldFill.hint(x.f) : "";
       return '<div class="aukko-ed">' + body +
         (hint || x.tyyppi === "tyyppikilpi" ? '<p class="hint" style="margin:8px 0 0">Sanele esim. ”' + esc(hint || "tyyppikilpi: merkki ja malli, valmistettu 2019") + "”</p>" : "") +
         '<div class="aukko-nap">' +
@@ -268,7 +277,7 @@
       }
       return '<section class="card aukot"><div class="card-h"><h2>Raporttia varten vielä</h2><span class="meta" data-aukot-n>' + au.length + "</span></div>" +
         au.map((x) => '<div class="aukko' + (aukkoAuki === x.key ? " auki" : "") + '">' +
-          '<button class="row" data-a="aukko" data-k="' + esc(x.key) + '" aria-expanded="' + (aukkoAuki === x.key) + '"><span class="aukko-pallo"></span><div class="grow"><div class="t">' + esc(x.l.charAt(0).toUpperCase() + x.l.slice(1)) + "</div></div>" + icon("back", aukkoAuki === x.key ? "up" : "down") + "</button>" +
+          '<button class="row" data-a="aukko" data-k="' + esc(x.key) + '" aria-expanded="' + (aukkoAuki === x.key) + '"><span class="aukko-pallo' + (x.tyyppi === "kuvasta" ? " kuva" : "") + '"></span><div class="grow"><div class="t">' + esc(x.l.charAt(0).toUpperCase() + x.l.slice(1)) + "</div></div>" + icon("back", aukkoAuki === x.key ? "up" : "down") + "</button>" +
           (aukkoAuki === x.key ? aukkoEditori(x) : "") + "</div>").join("") +
         (ohi.length ? '<p class="hint" style="margin:8px 14px 12px"><button class="link" data-a="eitiedpalauta">Ei tiedossa: ' + ohi.length + " · palauta</button></p>" : "") + "</section>";
     }
@@ -868,6 +877,15 @@
         aukkoAuki = null; save(); paint(); toast("Merkitty: ei tiedossa");
       }
       else if (a === "eitiedpalauta") { delete h.eiTiedossa; save(); paint(); }
+      else if (a === "kuvassa") {   // K3.21
+        Kuvasta.vahvista(h, b.dataset.k); aukkoAuki = null; save(); paint();
+        const f = M.kentta(h, b.dataset.k); toast((f ? f.l : "Tieto") + ": luetaan kuvasta");
+      }
+      else if (a === "kuvastapois") {
+        const f = M.kentta(h, b.dataset.k);
+        const ok = await UI.confirmSheet({ title: (f ? f.l : "Tieto") + " kuvasta", text: (Kuvasta.lahde(h, f) === "tutkija" ? "Vahvistit, että tieto näkyy kuvassa." : "Kirjuri tunnisti kuvasta välineen, josta tieto luetaan.") + " Eikö tieto näy kuvassa?", ok: "Ei näy kuvassa", cancel: "Näkyy" });
+        if (ok) { Kuvasta.hylkaa(h, b.dataset.k); aukkoAuki = "k:" + b.dataset.k; save(); paint(); }
+      }
       else if (a === "poim") {
         const key = b.dataset.k;
         if (key === "menetelma") MethodPicker.openSheet({ selected: h.menetelma, excludeHavainto: h.id, onSelect: selectMethod });
@@ -897,6 +915,8 @@
 
     paint();
     if (window.Meter && h.menetelma === "rh") Meter.kuvista(h);   // K3.6: lukemat havaintokuvista
+    // K3.21: kuvissa näkyvät mittarit (esim. kuvat otettu ennen kuin menetelmä tiedettiin)
+    if (window.Kuvasta) Kuvasta.tunnistaKuvat(h).then((muuttui) => { if (muuttui && root.isConnected && !poistettu) { save(); const pm = root.querySelector("[data-poim]"); if (pm) pm.innerHTML = poimitutHtml(); paintAukot(); } }).catch(() => {});
     if (window.Sync) Sync.kesken = h.id;     // muiden muutokset tähän havaintoon haetaan vasta, kun kortti suljetaan
     S.cleanup = () => { if (window.Sync) Sync.kesken = null; if (picker) picker.destroy(); stopDict(); if (!poistettu) { save.flush(); if (window.Taidot) Taidot.havaitse(h); Learn.learn(h).then(() => Model.saveHavainto(h)).catch(() => {}); } window.removeEventListener("ks-ocr", onOcr); root.oninput = root.onchange = root.onclick = null; };
   }

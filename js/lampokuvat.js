@@ -9,7 +9,9 @@
          yläreunasta tai null, tilaId, kamera: lämpökameran kuvan nimi tai numero,
          huomio, vaihe, tutkimusId, created, updated }
    Tallennus: kohde.lampokuvat (tutkimuksen taulukko, pilvessä rivilaji "lk"),
-   olosuhteet kohde.lampoOlot { t_sisa, t_ulko, paine, rh, vaihe } (tutkimuksen tieto).
+   olosuhteet kohde.lampoOlot { t_sisa, t_ulko, paine, rh, vaihe, vaiheet } (tutkimuksen tieto):
+   ylätason arvot = nykyisen vaiheen olosuhteet, vaiheet = { "<vaihe>": { t_sisa, t_ulko, paine, rh, _lahde } }
+   (K3.19: normaali käyttötilanne ja alipaineistettuna omat olosuhteensa).
    Numerointi jatkuu koko kohteessa (kaikki tutkimukset), kuten kirjauksissa.
    ========================================================================= */
 (function () {
@@ -33,22 +35,74 @@
   const tyhja = (v) => v === undefined || v === null || v === "";
 
   /* ---------- Kuvausolosuhteet ---------- */
-  /* Olosuhteet: LK-näkymässä kirjatut, puuttuvat lämpökuvauskirjauksesta (vanha tapa) */
-  function olot() {
-    const o = Object.assign({}, S.kohde.lampoOlot || {});
-    const hs = S.havainnot.filter((h) => h.menetelma === "lampokuvaus").sort((a, b) => b.updated - a.updated);
-    OLOT.map((f) => f.k).concat(["vaihe"]).forEach((x) => {
+  /* K3.19: olosuhteet vaiheittain. Ylätaso = nykyisen vaiheen arvot (vanhat tallenteet ovat tätä muotoa). */
+  const OLOT_K = OLOT.map((f) => f.k);
+  const poimi = (o) => { const x = {}; OLOT_K.concat(["_lahde"]).forEach((k) => { if (o && !tyhja(o[k])) x[k] = o[k]; }); return x; };
+  const onArvoja = (o) => OLOT_K.some((k) => o && !tyhja(o[k]));
+  const nykyVaihe = () => (S.kohde.lampoOlot || {}).vaihe || VAIHEET[0];
+  function vaiheKartta() {
+    const o = S.kohde.lampoOlot || {}, map = {};
+    Object.keys(o.vaiheet || {}).forEach((v) => { map[v] = poimi(o.vaiheet[v]); });
+    map[nykyVaihe()] = poimi(o);   // ylätaso on nykyisen vaiheen totuus
+    return map;
+  }
+  /* Vaiheen tallennetut olosuhteet (ilman kirjauksista haettuja) */
+  const olotVaiheelle = (v) => vaiheKartta()[v || nykyVaihe()] || {};
+  /* Muutos: { vaihe (nykyiseksi), arvot: { k: luku | null }, lahde: havainnon id | null (undefined = ei muutosta) } */
+  function tallennaOlot(muutos) {
+    const map = vaiheKartta(), v = muutos.vaihe || nykyVaihe();
+    const set = Object.assign({}, map[v] || {});
+    Object.keys(muutos.arvot || {}).forEach((k) => { if (muutos.arvot[k] == null) delete set[k]; else set[k] = muutos.arvot[k]; });
+    if (muutos.lahde !== undefined) { if (muutos.lahde) set._lahde = muutos.lahde; else delete set._lahde; }
+    map[v] = set;
+    Object.keys(map).forEach((x) => { if (x !== v && !onArvoja(map[x])) delete map[x]; });
+    S.kohde.lampoOlot = Object.assign(poimi(set), { vaihe: v, vaiheet: map });
+  }
+  /* Olosuhteet raportille: tallennetut, puuttuvat lämpökuvauskirjauksista (vanha tapa) */
+  function olot(v) {
+    v = v || nykyVaihe();
+    const o = Object.assign({}, olotVaiheelle(v), { vaihe: v });
+    const hs = S.havainnot.filter((h) => h.menetelma === "lampokuvaus" && (h.kentat.vaihe || VAIHEET[0]) === v).sort((a, b) => b.updated - a.updated);
+    OLOT_K.forEach((x) => {
       if (!tyhja(o[x])) return;
       const h = hs.find((y) => !tyhja(y.kentat[x]));
-      if (h) o[x] = h.kentat[x];
+      if (h) o[x] = luku(h.kentat[x]);
     });
+    delete o._lahde;
     return o;
   }
-  const vaihe = () => olot().vaihe || VAIHEET[0];
-  function olotPuuttuu() {
-    const o = olot();
-    return OLOT.filter((f) => tyhja(o[f.k])).map((f) => f.l.toLowerCase()).concat(tyhja(o.vaihe) ? ["kuvauksen vaihe"] : []);
+  const vaihe = () => nykyVaihe();
+  /* Vaiheet, joissa on kuvattu: nykyinen, LK-merkintöjen ja lämpökuvauskirjausten vaiheet */
+  function kaytetytVaiheet() {
+    const vs = new Set([nykyVaihe()]);
+    list().forEach((x) => x.vaihe && vs.add(x.vaihe));
+    S.havainnot.forEach((h) => { if (h.menetelma === "lampokuvaus" && h.kentat.vaihe) vs.add(h.kentat.vaihe); });
+    Object.keys(vaiheKartta()).forEach((v) => onArvoja(vaiheKartta()[v]) && vs.add(v));
+    return VAIHEET.filter((v) => vs.has(v)).concat([...vs].filter((v) => !VAIHEET.includes(v)));
   }
+  /* Puuttuvat olosuhteet; usean vaiheen kuvauksessa vaiheen nimi edessä */
+  function olotPuuttuu(v) {
+    if (v) { const o = olot(v); return OLOT.filter((f) => tyhja(o[f.k])).map((f) => f.l.toLowerCase()); }
+    const vs = kaytetytVaiheet();
+    return vs.flatMap((x) => olotPuuttuu(x).map((p) => (vs.length > 1 ? x.toLowerCase() + ": " : "") + p));
+  }
+  /* Vaiheen vaihto: jos nykyisessä vaiheessa ei ole vielä kuvattu, valinta korjaa vaiheen (arvot siirtyvät);
+     muuten aloitetaan uuden vaiheen olosuhteet. Palauttaa true, kun aloitettiin uusi vaihe. */
+  function vaihdaVaiheOlot(v) {
+    const cur = nykyVaihe();
+    if (v === cur) return false;
+    const map = vaiheKartta();
+    if (!vaiheKaytossa(cur) && !onArvoja(map[v])) {
+      map[v] = map[cur] || {}; delete map[cur];
+      S.kohde.lampoOlot = Object.assign(poimi(map[v]), { vaihe: v, vaiheet: map });
+      return false;
+    }
+    tallennaOlot({ vaihe: v });
+    return true;
+  }
+  /* Vaihe on käytössä, kun sen aikana on tehty LK-merkintöjä tai lämpökuvauskirjauksia */
+  const vaiheKaytossa = (v) => list().some((x) => (x.vaihe || VAIHEET[0]) === v) ||
+    S.havainnot.some((h) => h.menetelma === "lampokuvaus" && (h.kentat.vaihe || VAIHEET[0]) === v);
 
   /* ---------- Suunta ---------- */
   const ILMANSUUNNAT = ["pohjoiseen", "koilliseen", "itään", "kaakkoon", "etelään", "lounaaseen", "länteen", "luoteeseen"];
@@ -137,19 +191,26 @@
     const ch = [];
     if (!h || h.menetelma !== "lampokuvaus" || !S.kohde) return ch;
     h.auto = h.auto || {};
-    const o = S.kohde.lampoOlot || {};
-    OLOT.map((f) => f.k).concat(["vaihe"]).forEach((x) => {
-      if (!tyhja(o[x]) && (tyhja(h.kentat[x]) || h.auto["k:" + x] === "olot") && h.kentat[x] !== o[x]) {
+    // K3.19: sanelusta tunnistetut olosuhteet tallentuvat kuvausolosuhteiksi, kun kirjaus tallennetaan (olotHavainnosta)
+    const hv = h.auto["k:vaihe"] !== "olot" && !tyhja(h.kentat.vaihe) ? h.kentat.vaihe : nykyVaihe();
+    const uudet = olotKirjauksesta(h, false);
+    if (uudet) ch.push({ kentta: "kuvausolosuhteet", arvo: olotTeksti(Object.assign({}, olotVaiheelle(hv), uudet, { vaihe: hv })) });
+    const o = Object.assign({}, olotVaiheelle(hv), { vaihe: hv });
+    OLOT_K.concat(["vaihe"]).forEach((x) => {
+      if (!tyhja(o[x]) && (tyhja(h.kentat[x]) || h.auto["k:" + x] === "olot") && String(h.kentat[x]) !== String(o[x])) {
         h.kentat[x] = o[x]; h.auto["k:" + x] = "olot";
-        ch.push({ kentta: (OLOT.find((f) => f.k === x) || { l: "Kuvauksen vaihe" }).l.toLowerCase(), arvo: String(o[x]) + " (kuvausolosuhteet)" });
+        ch.push({ kentta: (OLOT.find((f) => f.k === x) || { l: "Kuvauksen vaihe" }).l.toLowerCase(), arvo: String(o[x]).replace(".", ",") + " (kuvausolosuhteet)" });
       }
     });
     const nrot = [];
     String(h.sanelu || "").replace(/\b(?:l\s?k|äl+ä?\s?koo)\s?(\d{1,3})\b/gi, (m, n) => { if (!nrot.includes(+n)) nrot.push(+n); return m; });
     const loydetyt = nrot.map((n) => kaikki().find((x) => x.nro === n)).filter(Boolean);
-    if (loydetyt.length && (tyhja(h.kentat.lk) || h.auto["k:lk"])) {
-      const v = loydetyt.map(tunnus).join(", ");
+    // K3.18: tunnus kenttään myös, jos merkintää ei vielä ole (lämpökuvat merkitään usein vasta kirjauksen jälkeen)
+    if (nrot.length && (tyhja(h.kentat.lk) || h.auto["k:lk"])) {
+      const v = nrot.map((n) => "LK" + n).join(", ");
       if (v !== h.kentat.lk) { h.kentat.lk = v; h.auto["k:lk"] = "sanelu"; ch.push({ kentta: "lämpökuvat", arvo: v }); }
+    }
+    if (loydetyt.length) {
       // Sijainti ensimmäisestä LK:sta, jos kirjauksella ei ole omaa tilaa
       const x = loydetyt[0];
       if (x.tilaId && (!h.sijainti.tilaId || h.auto.tila === true || h.auto.tila === "seuranta")) {
@@ -160,13 +221,65 @@
     return ch;
   }
 
+  /* K3.19: lämpökuvaus alkaa ulko- ja sisäilman olosuhteiden ja vaipan yli olevan paine-eron mittauksella.
+     Sanelusta tunnistetut arvot ovat tutkimuksen kuvausolosuhteet (LK-näkymä, vienti, muut lämpökuvauskirjaukset).
+     Kirjaus, josta olosuhteet saneltiin (_lahde), pitää ne ajan tasalla myös käsin korjattaessa.
+     kaikki = false: vain sanelusta tunnistetut. Palauttaa muuttuvat arvot tai null. */
+  function olotKirjauksesta(h, kaikki) {
+    if (!h || h.menetelma !== "lampokuvaus" || !S.kohde) return null;
+    const au = h.auto || {}, v = tyhja(h.kentat.vaihe) ? nykyVaihe() : h.kentat.vaihe, o = olotVaiheelle(v), out = {};
+    OLOT_K.forEach((x) => {
+      const a = luku(h.kentat[x]);
+      if (au["k:" + x] === "sanelu" ? a != null : kaikki && au["k:" + x] !== "olot") { if (a !== (tyhja(o[x]) ? null : o[x])) out[x] = a; }
+    });
+    return Object.keys(out).length ? out : null;
+  }
+  async function olotHavainnosta(h) {
+    if (!h || h.menetelma !== "lampokuvaus" || !S.kohde) return false;
+    const v = tyhja(h.kentat.vaihe) ? nykyVaihe() : h.kentat.vaihe;
+    const omat = olotVaiheelle(v)._lahde === h.id;
+    const uudet = olotKirjauksesta(h, omat);
+    if (!uudet) return false;
+    tallennaOlot({ vaihe: v, arvot: uudet, lahde: h.id });   // uusin sanelu = nykyinen vaihe (uudet LK-merkinnät saavat sen)
+    await Model.saveKohde();
+    return true;
+  }
+  /* K3.19: sanelu, jossa on vain kuvausolosuhteet (ei LK-tunnuksia eikä havaintoa): tallennetaan suoraan
+     kuvausolosuhteiksi ilman kirjausta. Palauttaa { vaihe, arvot } tai null. */
+  const OLOSANAT = /^(ulko\S*|sisä\S*|t|tu|ts|tulko|tsisä|lämpötila\S*|huone\S*|huoneilma\S*|ilma\S*|ilman|suhteellinen|kosteus|ilmankosteus|rh|paine\S*|alipain\S*|ylipain\S*|dp|delta|p|pa|pascal\S*|astetta|aste|°c|°|celsiusta|prosentti\S*|%|pakkasta|plussaa|lämmintä|lämpökuva\S*|termograf\S*|lämpökamera\S*|olosuhte\S*|kuvausolosuhte\S*|vaipan|ulkovaipan|yli|ulos|nähden|ja|on|oli|noin|n|nyt|mitattu|mitattiin|aloitetaan|aloitus|alkaa|rakennus|rakennuksen|normaali|käyttötilanne|käyttötilanteessa|alipaineistettu\S*|vaihe|plus|miinus|sisältä|kuvaus|kuvauksen|kuvataan|:|=|-|\+)$/u;
+  function vainOlot(teksti) {
+    if (!window.FieldFill || !S.kohde) return null;
+    const t = FieldFill.prep(teksti || ""), lo = FieldFill.lampoOlot(t);
+    const arvot = {}; OLOT_K.forEach((k) => { if (lo[k] != null) arvot[k] = luku(lo[k]); });
+    if (Object.keys(arvot).length < 2 || /(^|\s)(l ?k|äl+ä? ?koo) ?\d/u.test(t)) return null;
+    const muut = t.replace(/[-+]?\d+(?:[,.]\d+)?/g, " ").replace(/[,.;()!?]/g, " ").split(/\s+/).filter(Boolean).filter((w) => !OLOSANAT.test(w));
+    if (muut.length > 1) return null;
+    return { vaihe: /alipaineist/.test(t) ? VAIHEET[1] : /normaali|käyttötilan/.test(t) ? VAIHEET[0] : null, arvot };
+  }
+  /* Tallennus Sanelu-paneelista: vaihe vaihtuu kuten LK-näkymässä */
+  async function tallennaSanelusta(x) {
+    if (x.vaihe) vaihdaVaiheOlot(x.vaihe);
+    tallennaOlot({ arvot: x.arvot, lahde: null });
+    await Model.saveKohde();
+    return olotTeksti(Object.assign({}, x.arvot, { vaihe: vaihe() }));
+  }
+  const luku = (v) => { if (tyhja(v)) return null; const x = Number(String(v).replace(",", ".")); return isNaN(x) ? null : x; };
+  function olotTeksti(o) {
+    const f = (v) => String(v).replace(".", ",");
+    return [tyhja(o.t_ulko) ? "" : "ulko " + f(o.t_ulko) + " °C", tyhja(o.t_sisa) ? "" : "sisä " + f(o.t_sisa) + " °C", tyhja(o.rh) ? "" : "RH " + f(o.rh) + " %",
+      tyhja(o.paine) ? "" : f(o.paine) + " Pa", o.vaihe || ""].filter(Boolean).join(", ");
+  }
+
   /* ---------- Vienti ---------- */
   function vienti() {
     if (!S.kohde || !list().length) return null;
-    const o = olot(), luku = (v) => (tyhja(v) ? null : Number(String(v).replace(",", ".")));
+    const o = olot();
+    const oj = (x) => ({ sisalampotila_C: luku(x.t_sisa), ulkolampotila_C: luku(x.t_ulko), painesuhde_Pa: luku(x.paine), suhteellinen_kosteus_pros: luku(x.rh), vaihe: x.vaihe || null });
     return {
       selite: "LK-merkintä on kohta, josta lämpökuva otettiin, ja nuoli kuvaussuuntaan. Lämpökuvat ovat lämpökameran tiedostoissa (kameran_kuva). Merkinnät näkyvät pohjapiirrosten PNG- ja PDF-tiedostoissa.",
-      olosuhteet: { sisalampotila_C: luku(o.t_sisa), ulkolampotila_C: luku(o.t_ulko), painesuhde_Pa: luku(o.paine), suhteellinen_kosteus_pros: luku(o.rh), vaihe: o.vaihe || null },
+      olosuhteet: oj(o),
+      // K3.19: kun kuvattiin useassa vaiheessa (normaali käyttötilanne, alipaineistettuna), kunkin vaiheen olosuhteet
+      olosuhteet_vaiheittain: kaytetytVaiheet().length > 1 ? kaytetytVaiheet().map((v) => oj(olot(v))) : null,
       kuvat: sorted().map((x) => {
         const t = Model.tila(x.tilaId), e = Model.kerros(x.kerrosId);
         return { tunnus: tunnus(x), kerros: e ? e.nimi : null, tila: t ? Model.tilaNimi(t) : null,
@@ -212,10 +325,11 @@
           '<div class="lk-taso" data-lktaso></div></div>'
         : '<section class="card"><div class="empty">Lisää ensin pohjakuva. LK-merkinnät tehdään pohjakuvaan.<br><br><a class="btn" href="#/k/' + k.id + '/pohja">' + icon("plan") + "Pohjakuva</a></div></section>") +
       '<section class="card"><div class="card-h"><h2>Kuvausolosuhteet</h2><span class="meta" data-olotmeta></span></div><div class="card-b lk-olot">' +
-        OLOT.map((f) => '<label class="lk-ol"><span>' + esc(f.l) + '</span><span class="lk-in"><input type="text" inputmode="decimal" data-olo="' + f.k + '" value="' + esc(tyhja((k.lampoOlot || {})[f.k]) ? "" : String(k.lampoOlot[f.k]).replace(".", ",")) +
-          '" placeholder="' + esc(tyhja(olot()[f.k]) ? "" : String(olot()[f.k]).replace(".", ",")) + '" autocomplete="off"><i>' + f.u + "</i></span></label>").join("") +
-        '<div class="lk-vaihe chips">' + VAIHEET.map((v) => '<button class="chip" data-vaihe="' + esc(v) + '" aria-pressed="' + (vaihe() === v) + '">' + esc(v) + "</button>").join("") + "</div>" +
-        '<p class="hint" style="margin:8px 0 0">Kirjataan kerran. Uudet LK-merkinnät saavat valitun vaiheen.</p></div></section>' +
+        '<label class="lk-ol lk-oltxt"><span>Kirjoita tai sanele kaikki kerralla</span><input type="text" data-olotxt enterkeyhint="done" autocomplete="off" placeholder="ulko -8, sisä 21, RH 28, -5 Pa"></label>' +
+        '<div class="lk-vaihe chips">' + VAIHEET.map((v) => '<button class="chip" data-vaihe="' + esc(v) + '" aria-pressed="false">' + esc(v) + "</button>").join("") + "</div>" +
+        OLOT.map((f) => '<label class="lk-ol"><span>' + esc(f.l) + '</span><span class="lk-in"><input type="text" inputmode="decimal" data-olo="' + f.k + '" autocomplete="off"><i>' + f.u + "</i></span></label>").join("") +
+        '<button class="btn btn-sm lk-kopioi" data-olokopio hidden></button>' +
+        '<p class="hint" style="margin:8px 0 0">Kirjataan kerran kutakin vaihetta kohden. Uudet LK-merkinnät saavat valitun vaiheen.</p></div></section>' +
       '<section class="card"><div class="card-h"><h2>Lämpökuvat</h2><span class="meta" data-lkn></span></div><div data-lklista></div>' +
         '<div class="card-b" style="padding-top:10px"><a class="btn btn-block" href="#/k/' + k.id + "/kuvaus?menetelma=lampokuvaus" + (p ? "&kohta=" + p.id : "") + (ker ? "&kerros=" + ker.id : "") + '">' +
         icon("cam") + "Kirjaus havainnosta (kuva + sanelu)</a></div></section>" +
@@ -224,7 +338,7 @@
     const wrap = root.querySelector("[data-lkplan]");
     let img = null;
     if (wrap) {
-      const uz = Zoom.attach(wrap, "lk:" + ker.id, { fullscreen: true });
+      const uz = Zoom.attach(wrap, "lk:" + ker.id, { fullscreen: true, kerros: ker.id });
       img = wrap.querySelector("img");
       if (App.rajaaPohja) App.rajaaPohja(wrap, ker, uz);   // piirustusalue isommaksi kuten kohdesivulla
       // Ohje ja zoomauspainikkeet pohjakuvan yläpuolella (eivät peitä kuvan kulmia); koko näytössä kuvan päällä
@@ -258,9 +372,31 @@
           '<div class="s' + (x.suunta == null ? " lk-puute" : "") + '">' + (x.suunta != null ? '<span class="lk-suunta" style="--r:' + Math.round(x.suunta) + 'deg" aria-hidden="true">↑</span> ' : "") + esc([suuntaTeksti(x), (() => { const g = ryhmaJossa(x); return g && g.lkt.length > 1 ? "kohta " + tunnusRyhma(g.lkt) : ""; })(), x.kamera ? "kamera " + x.kamera : "", x.vaihe && x.vaihe !== VAIHEET[0] ? x.vaihe.toLowerCase() : "", x.huomio || ""].filter(Boolean).join(" · ")) + "</div></div>" +
           icon("back", "flip") + "</button>";
       }).join("") || '<div class="empty">Ei vielä merkintöjä. Napauta pohjakuvassa kohta, josta kuvaat, ja sitten kuvaussuunta.</div>';
+      paintOlot();
+    }
+    /* K3.19: valitun vaiheen olosuhteet; toisen vaiheen samat arvot yhdellä napautuksella (paine-ero mitataan aina erikseen) */
+    function toisenVaiheenArvot() {
+      const cur = vaihe(), o = olot(cur), out = {};
+      const toinen = Object.keys(vaiheKartta()).find((v) => v !== cur && onArvoja(vaiheKartta()[v]));
+      if (!toinen) return null;
+      const t = vaiheKartta()[toinen];
+      ["t_ulko", "t_sisa", "rh"].forEach((x) => { if (tyhja(o[x]) && !tyhja(t[x])) out[x] = t[x]; });
+      return Object.keys(out).length ? { vaihe: toinen, arvot: out } : null;
+    }
+    function paintOlot() {
+      const cur = vaihe(), oma = olotVaiheelle(cur), kaikki_ = olot(cur);
+      OLOT.forEach((f) => {
+        const i = root.querySelector('[data-olo="' + f.k + '"]'); if (!i || document.activeElement === i) return;
+        i.value = tyhja(oma[f.k]) ? "" : String(oma[f.k]).replace(".", ",");
+        i.placeholder = tyhja(kaikki_[f.k]) ? "" : String(kaikki_[f.k]).replace(".", ",");   // lämpökuvauskirjauksesta
+      });
+      root.querySelectorAll("[data-vaihe]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.vaihe === cur));
+      const kb = root.querySelector("[data-olokopio]"), tv = toisenVaiheenArvot();
+      if (kb) { kb.hidden = !tv; if (tv) kb.textContent = "Samat kuin " + (tv.vaihe === VAIHEET[0] ? "normaalissa käyttötilanteessa" : tv.vaihe.toLowerCase()) + ": " + olotTeksti(tv.arvot); }
       const puuttuu = olotPuuttuu();
       root.querySelector("[data-olotmeta]").textContent = puuttuu.length ? "puuttuu " + puuttuu.length : "kirjattu";
     }
+    const vaihdaVaihe = vaihdaVaiheOlot;
 
     // Pohjakuva näkyviin, kun seuraava napautus tehdään kuvaan (esim. listasta avatun merkinnän suunta)
     const nayta = () => { if (wrap) { const r = wrap.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight - 80) wrap.scrollIntoView({ block: "center", behavior: "smooth" }); } };
@@ -357,7 +493,12 @@
         paint(); return;
       }
       const vb = e.target.closest("[data-vaihe]");
-      if (vb) { k.lampoOlot = Object.assign({}, k.lampoOlot || {}, { vaihe: vb.dataset.vaihe }); await save(); root.querySelectorAll("[data-vaihe]").forEach((c) => c.setAttribute("aria-pressed", c.dataset.vaihe === vb.dataset.vaihe)); paint(); return; }
+      if (vb) {
+        const uusiVaihe = vaihdaVaihe(vb.dataset.vaihe); await save(); paint();
+        if (uusiVaihe) toast(vb.dataset.vaihe + ": olosuhteet kirjataan tälle vaiheelle erikseen");
+        return;
+      }
+      if (e.target.closest("[data-olokopio]")) { const tv = toisenVaiheenArvot(); if (tv) { tallennaOlot({ arvot: tv.arvot }); await save(); paint(); } return; }
       const rivi = e.target.closest("[data-lkrivi]");
       if (rivi) {
         const x = lk(rivi.dataset.lkrivi);
@@ -379,12 +520,27 @@
       if (pin) { const y = lk(pin.dataset.lk); if (y) avaa(y); return; }
       await uusi(pt);
     };
+    // K3.19: olosuhteet yhdellä rivillä (näppäimistön sanelu tai kirjoitus)
+    const otx = root.querySelector("[data-olotxt]");
+    if (otx) otx.addEventListener("change", async () => {
+      const raaka = otx.value.trim(); if (!raaka) return;
+      const t = FieldFill.prep(raaka), lo = FieldFill.lampoOlot(t), uudet = {};
+      OLOT.forEach((f) => { if (lo[f.k] != null) uudet[f.k] = luku(lo[f.k]); });
+      const v = /alipaineist/.test(t) ? VAIHEET[1] : /normaali|käyttötilan/.test(t) ? VAIHEET[0] : null;
+      if (!Object.keys(uudet).length && !v) { toast("Olosuhteita ei tunnistettu. Esim. ulko -8, sisä 21, RH 28, -5 Pa"); return; }
+      if (v) vaihdaVaihe(v);
+      tallennaOlot({ arvot: uudet, lahde: null });
+      await save();
+      otx.value = "";
+      const puuttuu = olotPuuttuu(vaihe());
+      toast("Kirjattu: " + olotTeksti(Object.assign({}, uudet, { vaihe: vaihe() })) + (puuttuu.length ? ". Puuttuu: " + puuttuu.join(", ") : ""));
+      paint();
+    });
     root.querySelectorAll("[data-olo]").forEach((inp) => inp.addEventListener("change", async () => {
       const v = inp.value.trim().replace(",", ".");
       if (v && !/^[-+]?\d+(\.\d+)?$/.test(v)) { toast("Anna luku, esim. 21,5"); return; }
-      k.lampoOlot = Object.assign({}, k.lampoOlot || {});
-      if (v) k.lampoOlot[inp.dataset.olo] = Number(v); else delete k.lampoOlot[inp.dataset.olo];
-      await save(); paint();
+      tallennaOlot({ arvot: { [inp.dataset.olo]: v ? Number(v) : null }, lahde: null });   // käsin kirjattu voittaa sanelukirjauksen
+      await save(); inp.blur(); paint();
     }));
     paint();
 
@@ -400,5 +556,5 @@
     S.cleanup = () => { root.onclick = null; };
   }
 
-  window.Lampokuvat = { view, pinsHtml, ryhmat, tunnusRyhma, kohdeRivi, puutteet, taytaHavainto, vienti, olot, olotPuuttuu, tunnus, sorted, list, nuoliPisteet, ilmansuunta, suuntaTeksti, seuraavaNro, VAIHEET };
+  window.Lampokuvat = { view, vainOlot, tallennaSanelusta, olotHavainnosta, olotKirjauksesta, olotTeksti, tallennaOlot, olotVaiheelle, kaytetytVaiheet, pinsHtml, ryhmat, tunnusRyhma, kohdeRivi, puutteet, taytaHavainto, vienti, olot, olotPuuttuu, tunnus, sorted, list, nuoliPisteet, ilmansuunta, suuntaTeksti, seuraavaNro, VAIHEET };
 })();

@@ -18,6 +18,30 @@
     ["aineisto", "Pyydä aineistoa", "Asiakirjat ja tiedot tutkimussuunnitelmaa varten"]
   ];
 
+  /* K3.21: perushaastattelu, kun katselmusraportille ei ole suunnitelmaa paketista (Ylikylä 7.12.2026: raportin tausta
+     tarvitsee haitan laadun, ajoittaisuuden ja huollon tiedon; toimenpiteet tarvitsevat IV:n suunnitelmat) */
+  const PERUS = {
+    kysymykset: [
+      ["Mikä haitta on ilmoitettu ja missä tiloissa?", "Katselmuksen tausta"],
+      ["Millainen haju tai oire? Onko se ajoittaista vai jatkuvaa, ja milloin sitä havaitaan (kellonaika, sää, ilmanvaihdon käynti)?", "Tausta ja kulkeutumisreitin arvio"],
+      ["Mistä käyttäjät tai huolto arvelevat haitan tulevan?", "Kuultu tieto: saadun tiedon mukaan"],
+      ["Onko tiloissa ollut vesivahinkoja, korjauksia tai aiempia tutkimuksia (raportin numero)?", "Aiemmat tutkimukset ja vauriohistoria"],
+      ["Ilmanvaihdon käyntiajat: onko kone nyt normaalilla teholla?", "Kertamittausten tulkinta"]
+    ],
+    aineisto: [
+      ["Ilmanvaihdon suunnitelmat ja säätöpöytäkirjat (suunnitellut ilmavirrat)", "Toimenpiteet: ilmavirtojen vertailu suunnitelmaan"],
+      ["Aiemmat tutkimusraportit ja korjaushistoria", "Lähtötiedot"]
+    ]
+  };
+  function lisaaPerus(k) {
+    const d = data(k);
+    Object.entries(PERUS).forEach(([l, xs]) => xs.forEach(([teksti, peruste], i) =>
+      d[l].push({ id: "perus-" + l + "-" + i, teksti, peruste, perus: true, tehty: false })));
+    k.katselmus = d;
+    return d;
+  }
+  const perusSopii = (k) => k.raportti === "katselmus" && !k.suunnitelma.length && !onKatselmus(k);
+
   function data(k) {
     k = k || S.kohde;
     const d = k.katselmus || { kysymykset: [], kierros: [], aineisto: [] };
@@ -64,6 +88,9 @@
   /* Kohteen sivulle: Seuraavaksi-kortti, kun katselmus on kesken eikä tutkimussuunnitelmaa ole */
   function seuraavaHtml() {
     const k = S.kohde;
+    if (perusSopii(k)) return '<section class="next-card"><div class="nc-k">Seuraavaksi</div><div class="nc-t">Katselmus</div>' +
+      '<div class="nc-s">Perushaastattelu: haitta, ajoittaisuus, huollon tieto, ilmanvaihto</div>' +
+      '<a class="btn nc-btn" href="#/k/' + k.id + '/katselmus">' + icon("list") + "Aloita</a></section>";
     if (!onKatselmus(k)) return "";
     const e = edistyminen(k);
     if (e.done >= e.all) return "";
@@ -94,7 +121,9 @@
   }
 
   async function view() {
-    const k = S.kohde, d = data(k);
+    const k = S.kohde;
+    if (perusSopii(k)) { lisaaPerus(k); await Model.saveKohde(); }
+    const d = data(k);
     k.katselmus = d;
     const kohta = (l, x) => {
       const tehty = x.tehty ? " tehty" : "";
@@ -117,14 +146,16 @@
     const e = edistyminen(k);
     document.getElementById("app").innerHTML = App.topbar({ title: "Katselmus", sub: k.nimi + " · " + e.done + " / " + e.all + " tehty", back: "#/k/" + k.id }) +
       '<main class="view">' +
-      (e.all ? "" : '<div class="alert info">' + icon("alert") + "<div>Katselmussuunnitelmaa ei ole. Sen saa Clauden lähtötietopaketista, kun tarjousta tai tutkimussuunnitelmaa ei vielä ole.</div></div>") +
+      (e.all ? "" : '<div class="alert info">' + icon("alert") + "<div>Katselmussuunnitelmaa ei ole. Sen saa Clauden lähtötietopaketista, kun tarjousta tai tutkimussuunnitelmaa ei vielä ole.</div></div>" +
+        '<button type="button" class="btn btn-block" data-perus="1" style="margin-bottom:12px">' + icon("list") + "Käytä perushaastattelua</button>") +
       LAJIT.map(([l, n, s]) => d[l].length ? '<section class="card" id="' + l + '"><div class="card-h"><h2>' + esc(n) + '</h2><span class="meta">' + d[l].filter((x) => x.tehty).length + "/" + d[l].length + "</span></div>" +
         '<div class="card-b"><p class="hint" style="margin:0 0 8px">' + esc(s) + "</p>" + d[l].map((x) => kohta(l, x)).join("") + "</div></section>" : "").join("") +
       aiemmatKorttiHtml() +
       '<p class="hint" style="margin:8px 4px 0">Vastaukset ja merkinnät kulkevat viennissä raportointiin. Kun tutkimussuunnitelma on tehty, lisää menetelmät kohteen sivulta (Lisää → Muokkaa suunnitelmaa).</p>' +
       "</main>" + App.bottomnav("kohde");
     const app = document.getElementById("app"), root = app.querySelector("main");   // kuuntelijat näkymän omaan elementtiin
-    root.addEventListener("click", (ev) => {
+    root.addEventListener("click", async (ev) => {
+      if (ev.target.closest("[data-perus]")) { lisaaPerus(k); await Model.saveKohde(); return view(); }
       const b = ev.target.closest("[data-tehty]");
       if (!b) return;
       const [l, id] = b.dataset.tehty.split(":"), x = d[l].find((y) => y.id === id);
@@ -133,9 +164,14 @@
       b.setAttribute("aria-pressed", String(x.tehty));
       b.closest(".ks-kohta").classList.toggle("tehty", x.tehty);
       Model.saveKohde();
+      laskurit();
+    });
+    // Osioiden ja otsikon laskurit ajan tasalle (myös kun vastaus rastittaa kysymyksen)
+    function laskurit() {
+      LAJIT.forEach(([l]) => { const m = root.querySelector("#" + l + " .card-h .meta"); if (m) m.textContent = d[l].filter((x) => x.tehty).length + "/" + d[l].length; });
       const e2 = edistyminen(k), sub = app.querySelector(".tb-title .sub");
       if (sub) sub.textContent = k.nimi + " · " + e2.done + " / " + e2.all + " tehty";
-    });
+    }
     root.addEventListener("input", (ev) => {
       const t = ev.target.closest("[data-vast]");
       if (!t) return;
@@ -146,6 +182,7 @@
         x.tehty = true;
         const b = root.querySelector('[data-tehty="kysymykset:' + x.id + '"]');
         if (b) { b.setAttribute("aria-pressed", "true"); b.closest(".ks-kohta").classList.add("tehty"); }
+        laskurit();
       }
       tallennaPian();
     });
@@ -161,9 +198,9 @@
     if (onKatselmus(k)) {
       const d = data(k);
       out.katselmus = {
-        kysymykset: d.kysymykset.map((x) => ({ kysymys: x.teksti, vastaus: x.vastaus || "", kysytty: !!x.tehty })),
+        kysymykset: d.kysymykset.filter((x) => !x.perus || x.tehty || (x.vastaus || "").trim()).map((x) => ({ kysymys: x.teksti, vastaus: x.vastaus || "", kysytty: !!x.tehty })),
         kierros: d.kierros.map((x) => ({ kohde: x.teksti, tilat: tilat(x.tilaIds), tehty: !!x.tehty })),
-        aineistopyynnot: d.aineisto.map((x) => ({ pyynto: x.teksti, pyydetty: !!x.tehty }))
+        aineistopyynnot: d.aineisto.filter((x) => !x.perus || x.tehty).map((x) => ({ pyynto: x.teksti, pyydetty: !!x.tehty }))
       };
     }
     if ((k.aiemmat || []).length) out.aiemmat_tutkimukset = k.aiemmat.map((x) => ({ raportti: x.raportti || "", pvm: x.pvm || "", aihe: x.aihe || "", tulos: x.teksti, tilat: tilat(x.tilaIds), lahde: x.lahde || undefined }));
@@ -185,5 +222,5 @@
     return L;
   }
 
-  window.Katselmus = { LAJIT, data, onKatselmus, edistyminen, view, seuraavaHtml, korttiHtml, aiemmat, aiemmatTilassaHtml, aiemmatKorttiHtml, vienti, vientiMd };
+  window.Katselmus = { LAJIT, PERUS, lisaaPerus, data, onKatselmus, edistyminen, view, seuraavaHtml, korttiHtml, aiemmat, aiemmatTilassaHtml, aiemmatKorttiHtml, vienti, vientiMd };
 })();

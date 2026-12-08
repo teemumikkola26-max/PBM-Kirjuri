@@ -640,7 +640,7 @@
       '<main class="view"><div class="floor-tabs chips scroll">' + tabs + "</div>" + body + "</main>" +
       App.fab("#/k/" + k.id + "/kuvaus" + (kerros ? "?kerros=" + kerros.id : "")) + App.bottomnav("pohja");
 
-    if (kerros && kerros.planId) Zoom.attach(root.querySelector("[data-plan]"), "plan:" + kerros.id, { fullscreen: true });
+    if (kerros && kerros.planId) Zoom.attach(root.querySelector("[data-plan]"), "plan:" + kerros.id, { fullscreen: true, kerros: kerros.id });
     if (q && q.piirra && kerros && kerros.planId) {
       try { history.replaceState(null, "", "#/k/" + k.id + "/pohja?kerros=" + kerros.id); } catch (e) { /* ei historiaa */ }
       setTimeout(async () => { await merkitse(kerros); App.render(); }, 50);
@@ -904,7 +904,7 @@
       paintResults();
       const qi = el.querySelector("[data-q]");
       qi.addEventListener("input", () => { query = qi.value; paintResults(); });
-      zoomApi = kerros && kerros.planId ? Zoom.attach(el.querySelector("[data-plan]"), "loc:" + kerros.id) : null;
+      zoomApi = kerros && kerros.planId ? Zoom.attach(el.querySelector("[data-plan]"), "loc:" + kerros.id, { kerros: kerros.id }) : null;
       if (zoomApi && focusNext && cur && cur.pos && cur.kerrosId === s.kerrosId) zoomApi.focus(cur.pos.x, cur.pos.y, 3);
       focusNext = false;
       piirraSeuranta();

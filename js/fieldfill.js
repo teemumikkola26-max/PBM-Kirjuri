@@ -73,7 +73,7 @@
     "puhallusvilla", "tuulensuojavilla", "runkovilla", "harvalaudoitus", "aluskate", "pintalaatta", "kaksoislaatta", "lankkulattia", "silikoni", "mikrotiivistesauma", "saumalaasti", "kumibitumi", "solumuovi", "turve", "olkisavi",
     "mineraalivilla", "lasivilla", "kivivilla", "eristevilla", "puukuitueriste", "puukuitulevy", "huokoinen puukuitulevy", "tuulensuojalevy", "kuitulevy",
     "sahanpuru", "kutterinlastu", "purueriste", "kevytsora", "styrox", "eps", "xps", "polyuretaani", "pur", "korkki",
-    "kipsilevy", "lastulevy", "vaneri", "osb", "lauta", "puu", "rakennuspaperi", "bitumihuopa", "bitumi", "kattohuopa", "muovikalvo", "höyrynsulku", "filtti",
+    "kipsilevy", "lastulevy", "muovi", "vaneri", "osb", "lauta", "puu", "rakennuspaperi", "bitumihuopa", "bitumi", "kattohuopa", "muovikalvo", "höyrynsulku", "filtti",
     "betoni", "pintabetoni", "kevytbetoni", "siporex", "tiili", "harkko", "laasti", "tasoite", "pintatasoite", "rappaus", "kalkkirappaus",
     "muovimatto", "linoleum", "parketti", "laminaatti", "lautalattia", "kokolattiamatto", "korkkimatto", "laatta", "klinkkeri", "vedeneriste", "mattoliima", "liima",
     "tapetti", "maali", "kuitulevy", "hiekka", "sora", "täyttösora", "salaojasora", "maa"
@@ -204,8 +204,8 @@
     // Tunniste numeroineen: "näyteputki 12345", "pumppu VC2", "kenttänolla 12346"
     if (f.koodi) {
       for (const w of wordsFor(f)) {
-        const m = t.match(new RegExp(wre(w) + "(?:\\s+(?:on|oli|numero|numerolla|nro|tunnus|koodi))*\\s+([a-zåäö]{0,4}-?\\d[a-zåäö0-9-]*)", "u"));
-        if (m) return m[1].toUpperCase();
+        const m = t.match(new RegExp(wre(w) + "(?:\\s+(?:on|oli|numero|numerolla|nro|tunnus|koodi))*\\s+([a-zåäö]{0,4}-?\\d[a-zåäö0-9-]*(?:\\s\\d{3}(?![0-9,]))*)", "u"));
+        if (m) return m[1].replace(/\s/g, "").toUpperCase();   // K3.18: "103 868 683" -> 103868683
       }
       return null;
     }
@@ -214,12 +214,23 @@
       // (Teemu 4.12.2026: "tila on noin 4-10 paskalia ylipaineinen"). Yksittäinen Pa-lukema ilman avainsanaa vain, jos se on ainoa.
       if (f.u === "Pa" && f.k === "paine") {
         const yks = "\\s?(?:" + UNIT_RE.Pa + ")(?![a-zåäö])";
-        const rv = t.match(new RegExp(NUM + "\\s?(?:-|–|\\.\\.\\.|…|ja)\\s?" + NUM + yks, "u"));
-        if (rv) return toNum(rv[1]) + "..." + toNum(rv[2]);
-        if (!numAfter(t, wordsFor(f), f.u)) {
-          const kaikki = Array.from(t.matchAll(new RegExp("(?:^|\\s)" + NUM + yks, "gu"))).map((x) => toNum(x[1]));
-          if (new Set(kaikki).size === 1) return kaikki[0];
+        // K3.18: "112 miinus 8 pascalia" (prep: "112 -8") ei ole väli: viiva kiinni luvussa ja välilyönti ennen on etumerkki
+        const rv = t.match(new RegExp(NUM + "(?:\\s?(?:\\.\\.\\.|…|ja)\\s?|[-–]|\\s[-–]\\s)" + NUM + yks, "u"));
+        // K3.18: "alipaineinen" ilman etumerkkiä = miinusmerkkinen painesuhde (mitattava tila on alipaineinen)
+        const ali = /alipain/.test(t) && !/ylipain/.test(t);
+        const etu = (v) => (ali && !/^-/.test(v) && v !== "0" ? "-" + v : v);
+        if (rv) return etu(toNum(rv[1])) + "..." + etu(toNum(rv[2]));
+        // Pa-yksikköinen luku ennen avainsanahakua: "paine-ero laboratorio 113 … miinus 8 pascalia" ei ole 113
+        const kaikki = Array.from(t.matchAll(new RegExp("(?:^|\\s)" + NUM + yks, "gu"))).map((x) => toNum(x[1]));
+        if (new Set(kaikki).size === 1) return etu(kaikki[0]);
+        const r0 = numAfter(t, wordsFor(f), f.u);
+        // K3.21: "paine-ero käytävään 112 nähden": ilman yksikköä luku ennen sanaa nähden/verrattuna on vertailutila, ei lukema
+        const vertailutila = (v) => new RegExp("(?:^|\\s)" + v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\s+(?:nähden|verrattuna)(?![a-zåäö])", "u").test(t);
+        if (r0 && !r0.u && vertailutila(r0.v)) {
+          const j = t.match(new RegExp("(?:nähden|verrattuna)\\s+(?:on\\s+|oli\\s+|noin\\s+)+" + NUM + "(?!\\s?(?:[a-zåäö]))", "u"));   // "… 112 nähden on miinus 3"
+          return j ? etu(toNum(j[1])) : null;
         }
+        if (r0 && !(r0.u && !new RegExp("^" + UNIT_RE.Pa).test(r0.u) && kaikki.length)) return etu(toNum(r0.v));
       }
       let r = numAfter(t, wordsFor(f), f.u);
       // pintakosteuden lukema ilman avainsanaa: "120 yksikköä" (vertailukohta mainitaan erikseen)
@@ -263,7 +274,7 @@
     if (f.k === "kerrokset") {
       // materiaalit järjestyksessä paksuuksineen: "muovimatto, tasoite 5 mm, betoni 80 mm"
       const found = [];
-      const re = new RegExp("(?:(\\d+(?:,\\d+)?)\\s?" + UNIT_RE.mm + "\\s+)?(" + MATERIALS.slice().sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")[a-zåäö]*(?:\\s+(\\d+(?:,\\d+)?)\\s?" + UNIT_RE.mm + ")?", "gu");
+      const re = new RegExp("(?:(\\d+(?:,\\d+)?)\\s?" + UNIT_RE.mm + "\\s+)?(" + MATERIALS.slice().sort((a, b) => b.length - a.length).map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|") + ")[a-zåäö]*(?:\\s+(\\d{1,3}(?:,\\d+)?)(?:\\s?" + UNIT_RE.mm + "|(?![\\d%°]|\\s?(?:%|°|astee|astet|prosent|pa(?![a-zåäö])|pascal|cm|metri|kpl|kappale))))?", "gu");   // K3.21: "mineraalivilla 150" = 150 mm
       let m;
       while ((m = re.exec(t))) {
         const th = m[1] || m[3];
@@ -279,8 +290,62 @@
       const v = m && (m[1] || m[2]);
       return v && /[a-zåäö]/.test(v) ? v.replace(/\s/g, "").toUpperCase() : null;
     }
+    // K3.16: lämpökuvauksen LK-tunnukset täyttää Lampokuvat.taytaHavainto (ei vapaata tekstiä kenttään)
+    if (f.k === "lk") return null;
+    // K3.18: tiiveysmittauksen alue: "koko 1. kerros", "koko rakennus", "asunto B12"
+    if (f.k === "alue") {
+      const m = t.match(/(?:^|\s)((?:koko\s+)?(?:\d+\.?\s?(?:kerros|krs)|kellari|ullakko|rakennus|talo|asunto(?:\s+[a-zåäö]?\d+)?|huoneisto(?:\s+[a-zåäö]?\d+)?|porras\s?[a-zåäö]))(?![a-zåäö])/u);
+      if (m) return m[1].replace(/\s+/g, " ").replace(/^(\w)/u, (c) => c.toUpperCase()).replace(/(\d)\s?krs/u, "$1. kerros").replace(/(\d)\s?kerros/u, "$1. kerros").replace(/\.\./g, ".");
+    }
     if (f.t === "text" || f.t === "textarea") return phraseAfter(t, wordsFor(f), f.t === "textarea" ? 15 : 4);
     return null;
+  }
+
+  /* K3.18: päivämäärä sanelusta ("mittaus alkoi tänään", "haetaan 21.12.") */
+  function dateValue(f, t) {
+    const pv = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    for (const w of wordsFor(f)) {
+      const m = t.match(new RegExp(wre(w) + "(?:\\s+[a-zåäö]+){0,2}?\\s+(tänään|eilen|toissapäivänä|huomenna|(\\d{1,2})\\.\\s?(\\d{1,2})\\.?(?:\\s?(\\d{2,4}))?)", "u"));
+      if (!m) continue;
+      const d = new Date(); d.setHours(12, 0, 0, 0);
+      if (m[1] === "eilen") d.setDate(d.getDate() - 1);
+      else if (m[1] === "toissapäivänä") d.setDate(d.getDate() - 2);
+      else if (m[1] === "huomenna") d.setDate(d.getDate() + 1);
+      else if (m[2]) {
+        const pp = +m[2], kk = +m[3]; if (!(pp >= 1 && pp <= 31 && kk >= 1 && kk <= 12)) continue;
+        let v = m[4] ? +m[4] : d.getFullYear(); if (v < 100) v += 2000;
+        d.setFullYear(v, kk - 1, pp);
+      }
+      return pv(d);
+    }
+    return null;
+  }
+
+  /* K3.18: luku ilman avainsanaa pakolliseen mittauskenttään ("pintakosteus nurkassa 83,7, vertailu 22",
+     "piikkimittarilla alajuoksu 21,1"). Vain luvut, joita mikään muu kenttä ei käyttänyt; ei tilojen
+     numeroita, tunnuksia, päivämääriä eikä muiden yksiköiden lukuja (mm, min, m²). Ensimmäinen vapaa luku
+     menee ensimmäiseen tyhjään pakolliseen mittauskenttään. */
+  const MUU_YKSIKKO = /^(mm|millimetri|milli|cm|sentti|min|minuutti|h|tunti|tunnin|vrk|vuoroka|päivä|m2|m²|m3|m³|neliö|kuutio|metri|kerros|krs|asunto|astetta|aste)/;
+  // Tunnetut yksiköt: luku, jonka perässä on toisen kentän yksikkö, ei käy tähän kenttään
+  const YKSIKOT = [["Pa", /^(pa|pascal|paskal)/], ["ppb", /^ppb/], ["ppm", /^ppm/], ["l/s", /^(l\/s|l s|litraa)/], ["%", /^(%|prosent|rh)/], ["°C", /^(°|aste|celsius)/],
+    ["N", /^(n|newton)$/], ["MPa", /^(mpa|n\/mm)/], ["m/s", /^m\/s/], ["paino-%", /^(paino|p-%)/], ["m³/h", /^(m3\/h|m³\/h|kuutiota tunnissa)/]];
+  const yksikkoOf = (u) => { const x = YKSIKOT.find(([, re]) => re.test(u)); return x ? x[0] : null; };
+  function vapaatLuvut(t, h, Model, kentta) {
+    const tilat = new Set(((Model && App.S && App.S.kohde && App.S.kohde.tilat) || []).map((x) => String(x.tunnus || "").toLowerCase()).filter((x) => /^\d+$/.test(x)));
+    const out = [];
+    const re = /(?:^|\s)(-?\d+(?:,\d+)?)(?=[\s%°,;:!?]|\.(?!\d)|$)(?:\s?([a-zåäö%°/²³0-9-]+))?/gu;
+    let m;
+    while ((m = re.exec(t))) {
+      const v = m[1], u = (m[2] || "").toLowerCase(), ed = t.slice(Math.max(0, m.index - 14), m.index);
+      if (u && MUU_YKSIKKO.test(u)) continue;
+      const yk = u && yksikkoOf(u);
+      if (yk && kentta && kentta.u && yk !== kentta.u && !(yk === "%" && /%/.test(kentta.u))) continue;
+      if (tilat.has(v) && !u) continue;
+      if (/(tila|tilaan|tilassa|huone|huoneessa|käytävä\S*|tunnus|piste|nro|numero)\s*$/u.test(ed)) continue;
+      if (/(^|\s)(lk|ra|tv|pv|mp|mak|mir|m|äl+ä?\s?koo)\s?$/u.test(ed)) continue;   // K3.18: tunnusten numerot (LK 2, RA 1, TV 1)
+      out.push(v);
+    }
+    return out;
   }
 
   /* ---------- Taulukot (esim. RH-mittaukset syvyyksittäin) ---------- */
@@ -338,6 +403,50 @@
   }
   const today = () => { const d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
 
+  /* ---------- K3.19: lämpökuvauksen kuvausolosuhteet ----------
+     Teemu 7.12.2026: lämpökuvaus alkaa ulko- ja sisäilman olosuhteiden ja vaipan yli olevan paine-eron
+     mittauksella. Sanelu tai teksti vapaassa muodossa: "ulkona -8, sisällä 21, RH 28 %, paine-ero -5 Pa",
+     "ulkolämpötila miinus kahdeksan", "T ulko -8", "kahdeksan astetta pakkasta", "5 Pa alipaineinen".
+     t = prep()-käsitelty teksti. Palauttaa { t_ulko, t_sisa, rh, paine } (merkkijonot pilkulla), vain löydetyt. */
+  function lampoOlot(t) {
+    const out = {};
+    const N = "([-+]?\\d+(?:[,.]\\d+)?)";
+    const VALI = "(?:\\s*[:=]|\\s+(?:on|oli|noin|n\\.|nyt|mitattu|mitattiin|lämpötila|lämpötilan|ilman|t))*\\s*(?:plus\\s?|\\+)?";
+    const ASTE = "(?:\\s?(°c|°|astetta|aste|celsiusta)(?:\\s+(pakkasta|lämmintä|plussaa))?)?";
+    const luku = (v) => { const x = parseFloat(String(v).replace(",", ".")); return isNaN(x) ? null : x; };
+    const aseta = (k, v, min, max) => { const x = luku(v); if (x == null || x < min || x > max || out[k] != null) return; out[k] = String(v).replace(".", ",").replace(/^\+/, ""); };
+    const etsi = (avain, k, min, max) => {
+      const re = new RegExp("(?:^|[\\s,.;(])(?:" + avain + ")(?![a-zåäö])" + VALI + N + ASTE, "gu");
+      let m;
+      while ((m = re.exec(t))) {
+        let v = m[1];
+        if (m[3] === "pakkasta" && !/^-/.test(v)) v = "-" + v.replace(/^\+/, "");
+        aseta(k, v, min, max);
+        if (out[k] != null) return;
+      }
+    };
+    etsi("ulkolämpötila|ulkoilman lämpötila|ulkoilmassa|ulkoilma|ulkona|ulkoa|ulko|ulkol\\.?|t[ _.-]?ulko|tulko|tu", "t_ulko", -50, 45);
+    etsi("sisälämpötila|sisäilman lämpötila|huonelämpötila|huoneen lämpötila|huoneilman lämpötila|sisäilmassa|sisäilma|sisällä|sisätilassa|sisätiloissa|sisä|sisäl\\.?|t[ _.-]?sisä|tsisä|ts", "t_sisa", -10, 45);
+    // "kahdeksan astetta pakkasta" ilman ulko-sanaa
+    if (out.t_ulko == null) { const m = t.match(new RegExp("(?:^|\\s)" + N + "\\s?(?:°c|°|astetta|aste)\\s+pakkasta")); if (m) aseta("t_ulko", /^-/.test(m[1]) ? m[1] : "-" + m[1].replace(/^\+/, ""), -50, 45); }
+    // Suhteellinen kosteus: "RH 28", "kosteus 28 %", "28 % RH", "28 prosentin kosteus"
+    {
+      const re = new RegExp("(?:^|[\\s,.;(])(?:sisäilman suhteellinen kosteus|sisäilman kosteus|suhteellinen ilmankosteus|suhteellinen kosteus|ilmankosteus|kosteus|rh)(?![a-zåäö])" + VALI + N + "(?!\\s?(?:g|gramma|paino|p-%))", "u");
+      const m = t.match(re) || t.match(new RegExp("(?:^|\\s)" + N + "\\s?(?:%|prosentti\\S*)\\s+(?:rh|suhteellinen|kosteus|ilmankosteus)", "u"));
+      if (m) aseta("rh", m[1], 1, 100);
+    }
+    // Paine-ero ulkovaipan yli
+    {
+      const ali = /alipain/.test(t) && !/ylipain/.test(t);
+      const re = new RegExp("(?:^|[\\s,.;(])(?:paine-?\\s?ero|paine-?\\s?suhde|painetaso|alipaine|ylipaine|paine|dp|δp|delta p)(?![a-zåäö])(?:\\s*[:=]|\\s+(?:on|oli|noin|ulkovaipan yli|vaipan yli|ulkoilmaan(?: nähden)?|ulos|ulkoa|sisältä ulos|nähden|mitattu))*\\s*" + N + "(?=\\s?(?:pa|pascal|$|[\\s,.;]))", "u");
+      let m = t.match(re);
+      if (!m) m = t.match(new RegExp("(?:^|\\s)" + N + "\\s?(?:pa|pascalia|pascal)(?![a-zåäö])", "u"));
+      if (m) { let v = m[1].replace(/^\+/, ""); if (ali && !/^-/.test(v) && luku(v) !== 0) v = "-" + v; aseta("paine", v, -500, 500); }
+    }
+    return out;
+  }
+  const LAMPO_OLOT = ["t_sisa", "t_ulko", "paine", "rh"];
+
   /* ---------- Kaikki kentät ---------- */
   function apply(h) {
     const Model = (window.App && App.Model) || window.Model;
@@ -350,6 +459,7 @@
     const t = prep(paalla ? h.sanelu || "" : "");
     h.auto = h.auto || {};
     const changes = [];
+    const lo = m.id === "lampokuvaus" && hasText ? lampoOlot(t) : null;   // K3.19
     // Taulukot: ensimmäinen ryhmitelty taulukko saa mittausrivit, ryhmittelemätön olosuhteet
     const tables = m.kentat.filter((f) => f.t === "table");
     const main = tables.find((f) => (f.sarakkeet || []).some((c) => c.ryhma)) || tables[0];
@@ -376,8 +486,14 @@
     });
     // Yksittäiset kentät
     m.kentat.forEach((f) => {
-      if (f.t === "table" || f.t === "date") return;
+      if (f.t === "table") return;
       if (!M.nakyy(h, f)) return;
+      if (f.t === "date") {   // K3.18: päivä sanelusta, vain tyhjään tai aiemmin sanelusta täytettyyn
+        if (!hasText || (h.kentat[f.k] && h.auto["k:" + f.k] !== "sanelu")) return;
+        const d = dateValue(f, t);
+        if (d && d !== h.kentat[f.k]) { h.kentat[f.k] = d; h.auto["k:" + f.k] = "sanelu"; changes.push({ kentta: "kenttä", arvo: f.l + ": " + d.split("-").reverse().join(".") }); }
+        return;
+      }
       if (!hasText && !f.tilasta && f.k !== "asunto") return;
       const cur = h.kentat[f.k], isAuto = h.auto["k:" + f.k] === "sanelu" || (f.k === "tunnus" && h.auto.tunnus);
       if (cur && !isAuto && !["muisti", "laskettu"].includes(h.auto["k:" + f.k])) {
@@ -385,7 +501,7 @@
         const mem = f.muista && Model.muistiGet(M.muistiAvain(h, f));
         if (!(mem && cur === mem)) return;
       }
-      let v = f.k === "asunto" ? asunto(h, t, Model) : f.k === "verrattuna" ? verrattuna(h, Model) : scalarValue(f, t);
+      let v = lo && LAMPO_OLOT.includes(f.k) ? lo[f.k] : f.k === "asunto" ? asunto(h, t, Model) : f.k === "verrattuna" ? verrattuna(h, Model) : scalarValue(f, t);
       if ((v == null || v === "") && f.tilasta) v = fromRoom(f, h, Model);
       if (v == null || v === "" || v === cur) return;
       h.kentat[f.k] = v;
@@ -395,6 +511,33 @@
       if (f.mittaus) h.vahvistettu = false;
       changes.push({ kentta: "kenttä", arvo: f.l + ": " + v + (f.u && f.t === "num" ? " " + f.u : "") });
     });
+    // K3.18: tiiveysmittaus: q50 ja n50 vuotoilmavirrasta ("vuotoilmavirta 4975 m3/h 50 pascalissa")
+    if (hasText && m.id === "tiiviys") {
+      const vm = t.match(/(?:vuotoilmavirta|vuotovirta|ilmavirta|vuotoilmamäärä|ilmamäärä)\S*(?:\s+[a-zåäö]+){0,2}?\s+(\d+(?:,\d+)?)/u);
+      const num = (x) => parseFloat(String(x || "").replace(",", "."));
+      const V = vm ? num(vm[1]) : NaN;
+      [["q50", "vaippa"], ["n50", "tilavuus"]].forEach(([k, jako]) => {
+        const j = num(h.kentat[jako]);
+        if (!(V > 0 && j > 0) || (h.kentat[k] && h.auto["k:" + k] !== "laskettu")) return;
+        const v = String(Math.round(V / j * 100) / 100).replace(".", ",");
+        if (v === h.kentat[k]) return;
+        h.kentat[k] = v; h.auto["k:" + k] = "laskettu"; h.vahvistettu = false;
+        changes.push({ kentta: "kenttä", arvo: (k === "q50" ? "q50" : "n50") + ": " + v + " (laskettu vuotoilmavirrasta)" });
+      });
+    }
+    // K3.18: luku ilman avainsanaa ensimmäiseen tyhjään pakolliseen mittauskenttään
+    if (hasText && !["tiiviys", "vetokoe", "rh", "paine", "radon_purkki", "lampokuvaus"].includes(m.id)) {
+      const kaytetyt = new Set(Object.values(h.kentat).filter((v) => typeof v === "string" || typeof v === "number").map((v) => String(v).replace(".", ",")));
+      const tyhja = M.kentat(h).find((f) => f.t === "num" && f.req && M.nakyy(h, f) && (h.kentat[f.k] == null || h.kentat[f.k] === ""));
+      if (tyhja) {
+        const v = vapaatLuvut(t, h, Model, tyhja).find((x) => !kaytetyt.has(x));
+        if (v != null) {
+          h.kentat[tyhja.k] = v; h.auto["k:" + tyhja.k] = "sanelu";
+          if (tyhja.mittaus) h.vahvistettu = false;
+          changes.push({ kentta: "kenttä", arvo: tyhja.l + ": " + v + (tyhja.u ? " " + tyhja.u : "") });
+        }
+      }
+    }
     // Näytetyypin muistetut arvot (pumppu, kenttänolla) ja lasketut arvot (näytteenottoaika, vetolujuus)
     M.taytaMuisti(h, Model);
     M.laske(h).forEach((k) => { const f = M.kentta(h, k); if (f) changes.push({ kentta: "kenttä", arvo: f.l + ": " + h.kentat[k] + (f.u ? " " + f.u : "") }); });
@@ -433,5 +576,5 @@
     return f.l.toLowerCase() + (f.t === "num" ? " 12" + (f.u ? " " + f.u : "") : " …");
   }
 
-  window.FieldFill = { apply, prep, tableRows, scalarValue, hint, wordsFor, FIELD_WORDS, get DEVICES() { return DEVICES; }, get MATERIALS() { return MATERIALS; } };
+  window.FieldFill = { apply, prep, lampoOlot, tableRows, scalarValue, hint, wordsFor, FIELD_WORDS, get DEVICES() { return DEVICES; }, get MATERIALS() { return MATERIALS; } };
 })();

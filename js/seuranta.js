@@ -140,7 +140,7 @@
       "</main>" +
       '<a class="fab" href="#/k/' + k.id + '/seuranta/uusi">' + icon("plus") + "Lisää mittalaite</a>" + App.bottomnav("kohde");
 
-    floors.forEach((e) => Zoom.attach(root.querySelector('[data-plan="' + e.id + '"]'), "seur:" + e.id, { fullscreen: true }));
+    floors.forEach((e) => Zoom.attach(root.querySelector('[data-plan="' + e.id + '"]'), "seur:" + e.id, { fullscreen: true, kerros: e.id }));
     root.onclick = (ev) => {
       const pin = ev.target.closest("[data-mir]");
       if (pin) location.hash = "#/k/" + k.id + "/seuranta/" + pin.dataset.mir;
@@ -205,7 +205,7 @@
         '<div style="height:12px"></div><button class="btn btn-danger btn-block" data-a="poista">' + icon("trash") + "Poista mittalaite</button>" +
         "</main>";
       const mini = root.querySelector("[data-mini]");
-      if (mini) { const z = Zoom.attach(mini, "seurmini:" + x.id); if (z) z.focus(x.sijainti.piste.x, x.sijainti.piste.y, 2.5); }
+      if (mini) { const z = Zoom.attach(mini, "seurmini:" + x.id, { kerros: x.sijainti.kerrosId }); if (z) z.focus(x.sijainti.piste.x, x.sijainti.piste.y, 2.5); }
       const ni = root.querySelector("[data-nro]");
       checkNro(ni.value);
       if (focusNro) setTimeout(() => ni.focus(), 50);
@@ -301,24 +301,31 @@
     const t = String(teksti || "").toLowerCase();
     const out = { paine: !!pakota || /paine-?\s?ero|paineero|painesuhde/.test(t) };
     if (!out.paine) return out;
-    const m = t.match(/([^,.;]{0,60}?)\s+(?:nähden|verrattuna)/);
-    if (!m) return out;
-    const seg = m[1];
-    if (/ulko/.test(seg.split(/\s+/).slice(-1)[0] || "")) { out.verrattuna = "ulko"; return out; }
     const norm = (v) => String(v || "").toLowerCase().replace(/[^a-zåäö0-9]/g, "");
-    const sanat = seg.split(/\s+/).map(norm).filter(Boolean);
-    const vika = sanat[sanat.length - 1] || "";
-    let paras = null, pisteet = 0;
-    (S.kohde.tilat || []).forEach((tt) => {
-      if (tt.id === omaTila) return;
-      const tu = norm(tt.tunnus), ni = norm(tt.nimi);
-      let p = 0;
-      if (tu && sanat.includes(tu)) p = 3;
-      let yht = 0; while (yht < ni.length && yht < vika.length && ni[yht] === vika[yht]) yht++;   // taivutus: eteinen → eteiseen
-      if (ni.length >= 3 && yht >= Math.min(ni.length, Math.max(4, ni.length - 3))) p = Math.max(p, 2);
-      if (p > pisteet) { pisteet = p; paras = tt.id; }
-    });
-    if (paras) out.verrattuna = paras;
+    /* seg = sanat, joissa verrattava tila on; nimiSana = taivutettu tilan nimi ("eteiseen", "huoltokäytävään") */
+    const etsi = (seg, nimiSana) => {
+      if (/ulko/.test(nimiSana || "")) return "ulko";
+      const sanat = seg.split(/\s+/).map(norm).filter(Boolean), vika = norm(nimiSana);
+      let paras = null, pisteet = 0;
+      (S.kohde.tilat || []).forEach((tt) => {
+        if (tt.id === omaTila) return;
+        const tu = norm(tt.tunnus), ni = norm(tt.nimi);
+        let p = 0;
+        if (tu && sanat.includes(tu)) p = 3;
+        let yht = 0; while (yht < ni.length && yht < vika.length && ni[yht] === vika[yht]) yht++;   // taivutus: eteinen → eteiseen
+        if (ni.length >= 3 && yht >= Math.min(ni.length, Math.max(4, ni.length - 3))) p = Math.max(p, 2);
+        if (p > pisteet) { pisteet = p; paras = tt.id; }
+      });
+      return paras;
+    };
+    // K3.19: "paine-ero ulkovaipan yli", "ulkoilmaan", "ulos"
+    if (/(ulko)?vaipan yli|ulkoilmaa(n)?(?![a-zåäö])|(^|\s)ulos(?![a-zåäö])|sisältä ulos/.test(t)) { out.verrattuna = "ulko"; return out; }
+    // "eteiseen nähden", "tilaan 112 verrattuna"
+    const m = t.match(/([^,.;]{0,60}?)\s+(?:nähden|verrattuna)(?![a-zåäö])/);
+    if (m) { const sanat = m[1].trim().split(/\s+/); const v = etsi(m[1], sanat[sanat.length - 1]); if (v) { out.verrattuna = v; return out; } }
+    // K3.18: "verrattuna huoltokäytävään 112", "suhteessa ulkoilmaan"
+    const m2 = t.match(/(?:verrattuna|suhteessa)\s+([^,.;]{0,40})/);
+    if (m2) { const sanat = m2[1].trim().split(/\s+/); const v = etsi(sanat.slice(0, 3).join(" "), sanat[0]); if (v) out.verrattuna = v; }
     return out;
   }
   const onSeuranta = (teksti) => SANAT.test(String(teksti || ""));

@@ -81,6 +81,7 @@
       await DB.put("havainnot", h);
       const i = S.havainnot.findIndex((x) => x.id === h.id);
       if (i >= 0) S.havainnot[i] = h; else S.havainnot.push(h);
+      if (window.Lampokuvat && h.menetelma === "lampokuvaus") await Lampokuvat.olotHavainnosta(h);   // K3.19: sanellut kuvausolosuhteet
       // Tilaseuranta: sanelussa sanottu tila on tutkijan oma valinta (uusi havainto, ei vanhan muokkaus)
       if (window.Paikannus && h.auto && h.auto.tila === "sanelu" && h.sijainti.tilaId && h.kiinnitetty !== h.sijainti.tilaId && Date.now() - (h.created || 0) < 10 * 60000) {
         h.kiinnitetty = h.sijainti.tilaId; Paikannus.kiinnita(h.sijainti.tilaId);
@@ -592,7 +593,7 @@
       location.hash = "#/k/" + k.id + "/kuvaus?" + (t ? "tila=" + t.id + "&" : "") + "kerros=" + ker.id + "&px=" + p.x.toFixed(4) + "&py=" + p.y.toFixed(4);
     });
     // Kahden sormen zoomaus ja loitonnus, +/−, koko kuva ja koko näyttö (K3.5)
-    const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true, vainKokoNaytto: true }) : null;
+    const uz = up && ker && window.Zoom ? Zoom.attach(up, "u:" + ker.id, { fullscreen: true, vainKokoNaytto: true, kerros: ker.id }) : null;
     if (up && ker) rajaaPohja(up, ker, uz);
     // K3.11: koko näytön painike otsikkoriville, jotta se ei peitä kulman tiloja; koko näytössä se palaa kuvan päälle
     const zc = up && up.querySelector(".zctl"), pkOts = app().querySelector(".u-pk-ots");

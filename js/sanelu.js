@@ -59,7 +59,10 @@
     if (kj.sijainti) { h.sijainti = Object.assign(h.sijainti, kj.sijainti); h.auto.tila = "valittu"; }
     P.h = h;
     P.muutokset = muutokset.filter((c) => !["menetelmä", "tila"].includes(c.kentta) && !(c.kentta === "suunnitelma" && /^ei /.test(c.arvo)));
-    P.laji = kj.laji || (cmd || kohdeHavainnoille() || P.aanite ? "kirjaus" : "muistiinpano");
+    // K3.19: pelkät lämpökuvauksen kuvausolosuhteet ("ulkona -8, sisällä 21, RH 28, paine-ero -5") tallentuvat suoraan olosuhteiksi
+    P.olot = !kohdeHavainnoille() && !P.aanite && h.menetelma === "lampokuvaus" && window.Lampokuvat ? Lampokuvat.vainOlot(teksti) : null;
+    if (kj.laji === "olosuhteet" && !P.olot) delete kj.laji;
+    P.laji = kj.laji || (P.olot ? "olosuhteet" : cmd || kohdeHavainnoille() || P.aanite ? "kirjaus" : "muistiinpano");
   }
 
   function rivi(nimi, arvo, lahde, tyyli, attr) {
@@ -75,10 +78,12 @@
     const valmis = !P.kuuntelee && (teksti || P.aanite);
     let rivit = "";
     if (h && (teksti || P.aanite)) {
-      rivit += rivi("Tallentuu", kirjaus ? "Kirjaus" : "Muistiinpano", P.korjattu.laji ? "korjattu" : kirjaus ? (P.cmd ? "menetelmä sanottiin" : P.aanite ? "äänite" : "kohteen tarkastus") : "ei menetelmää", "", 'data-sn="laji"');
+      const olot = P.laji === "olosuhteet";
+      rivit += rivi("Tallentuu", olot ? "Kuvausolosuhteet" : kirjaus ? "Kirjaus" : "Muistiinpano", P.korjattu.laji ? "korjattu" : olot ? "lämpökuvaus" : kirjaus ? (P.cmd ? "menetelmä sanottiin" : P.aanite ? "äänite" : "kohteen tarkastus") : "ei menetelmää", "", 'data-sn="laji"');
+      if (olot) rivit += '<div class="sn-muut">' + esc(Lampokuvat.olotTeksti(Object.assign({}, P.olot.arvot, { vaihe: P.olot.vaihe || "" }))) + "</div>";
       if (kirjaus && !kohdeHavainnoille()) rivit += rivi("Menetelmä", m ? m.nimi + (h.kentat && h.kentat.tunnus ? " · " + h.kentat.tunnus : "") : "Valitse", P.korjattu.menetelma !== undefined ? "korjattu" : m ? "sanelusta" : "puuttuu", m ? "" : "sn-puuttuu", 'data-sn="menetelma"');
       if (kirjaus && window.AKK && AKK.aktiivinen()) rivit += rivi("Osio", h.akkOsa ? AKK.osio(h.akkOsa).nimi : "Ei tunnistettu", h.akkOsa ? "sanelusta" : "AI tarkistaa viennissä", h.akkOsa ? "" : "sn-epavarma", 'data-sn="osio" disabled');
-      rivit += rivi("Tila", t ? Model.tilaNimi(t) : "Ei tilaa", tilaLahde, "", 'data-sn="tila"');
+      if (!olot) rivit += rivi("Tila", t ? Model.tilaNimi(t) : "Ei tilaa", tilaLahde, "", 'data-sn="tila"');
       if (kirjaus && P.muutokset && P.muutokset.length) rivit += '<div class="sn-muut">Sanelusta myös: ' + esc(P.muutokset.map((c) => c.kentta + " " + c.arvo).join(" · ")) + "</div>";
     }
     P.el.innerHTML =
@@ -184,7 +189,10 @@
     const x = b.dataset.sn;
     if (x === "peru") { sulje(); return; }
     if (x === "muokkaa") { P.muokkaa = !P.muokkaa; if (!P.muokkaa) await tunnista(true); piirra(); return; }
-    if (x === "laji") { P.korjattu.laji = P.laji === "kirjaus" ? "muistiinpano" : "kirjaus"; await tunnista(true); piirra(); return; }
+    if (x === "laji") {   // vaihtoehdot kiertävät: (olosuhteet →) kirjaus → muistiinpano
+      const jarj = (P.olot ? ["olosuhteet"] : []).concat(["kirjaus", "muistiinpano"]);
+      P.korjattu.laji = jarj[(jarj.indexOf(P.laji) + 1) % jarj.length]; await tunnista(true); piirra(); return;
+    }
     if (x === "menetelma") {
       MethodPicker.openSheet({ selected: P.h.menetelma, onSelect: async (id) => { if (window.Taidot) Taidot.korjattuMenetelma(P.teksti, id); P.korjattu.menetelma = id; P.korjattu.laji = "kirjaus"; await tunnista(true); piirra(); } });
       return;
@@ -208,6 +216,13 @@
     const k = S.kohde, h = P.h;
     const teksti = P.teksti.trim();
     if (kuviin && P.laji !== "kirjaus") P.laji = "kirjaus";           // kuva tekee muistiinpanosta kirjauksen
+    if (P.laji === "olosuhteet" && P.olot) {
+      const teksti_ = await Lampokuvat.tallennaSanelusta(P.olot);
+      sulje();
+      toast("Tallennettu kuvausolosuhteiksi: " + teksti_);
+      App.render();
+      return;
+    }
     if (P.laji === "muistiinpano") {
       const t = Date.now();
       const sij = h.sijainti.tilaId ? { kerrosId: h.sijainti.kerrosId, tilaId: h.sijainti.tilaId } : null;

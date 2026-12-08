@@ -132,6 +132,7 @@
     ["paine", "\\d+ (pa|pascal\\S*)( |$)", 4], ["paine", "(ulkoilmaan|ulos|tilaan|käytävään|eteiseen|porrashuoneeseen) nähden", 2],
     ["sisailma", "henkilö", 1], ["sisailma", "huoneilm", 3],
     ["ilmamaara", "\\d+( \\d+)? (l s|litraa sekun\\S*)( |$)", 4], ["ilmamaara", "(tulo|poisto)?ilmaventtiil", 2],
+    ["pid", "\\d+( \\d+)? ppb", 5], ["hetkkost", "(eristetila|eristetaso|villaan|villasta|villan sisä)", 2.5],
     ["puukosteus", "piikkimittar", 5], ["puukosteus", "\\d+( \\d+)? p %", 4], ["puukosteus", "(alajuoks|runkotolp|koolau|kattotuol)", 1.5],
     ["aisti", "(tummu|halkea|hilseil|kuprui|aue|vesivuotojälk|vuotojälk|jälki|haju|lohkeil|tummentu|värjäyty|kosteusjälk)", 1.5]
   ];
@@ -180,6 +181,15 @@
     if (ctx && ctx.kuva && ctx.kuva.id) lisaa(ctx.kuva.id, 3);
     // Opittu malli
     if (ctx && ctx.opittu) lisaa(ctx.opittu.id, 3 * (ctx.opittu.p || 1));
+    // K3.19: ulko- ja sisälämpötila samassa sanelussa = lämpökuvauksen kuvausolosuhteet (myös ilman sanaa lämpökuvaus)
+    if (window.FieldFill && FieldFill.lampoOlot) {
+      const lo = FieldFill.lampoOlot(FieldFill.prep(t));
+      if (lo.t_ulko != null && lo.t_sisa != null) {
+        lisaa("lampokuvaus", 6 + (lo.paine != null ? 1.5 : 0) + (lo.rh != null ? 0.5 : 0));
+        if (piste.sisailma) piste.sisailma = Math.max(0, piste.sisailma - 3);
+        if (piste.paine && !/(^| )(tila|tilaan|huone|käytävä|porrashuone)\S*/u.test(t)) piste.paine = Math.max(0, piste.paine - 3);
+      } else if (piste.lampokuvaus && lo.paine != null && /(ulko)?vaipan yli/u.test(t)) lisaa("lampokuvaus", 1);
+    }
     const tekstista = Object.keys(piste).some((id) => !VARALLA.includes(id) && piste[id] >= 2);
     // Suunnitelman avoimet kohdat tässä tilassa (vain kysymykseksi, ei yksin varmaksi)
     const sk = ctx && ctx.suunnitelma ? ctx.suunnitelma : [];
@@ -187,6 +197,11 @@
     // Aistinvarainen vain varalla: jos muu menetelmä on selvästi mukana, aisti ei kilpaile
     const muut = Object.keys(piste).filter((id) => !VARALLA.includes(id));
     if (muut.some((id) => piste[id] >= 2)) VARALLA.forEach((id) => delete piste[id]);
+    // K3.18: PID-mittaus porareiästä ei ole RH-mittaus
+    if (piste.pid && piste.rh && /(^| )(pid|ppb|voc)( |$)/u.test(t)) piste.rh = Math.max(0, piste.rh - 6);
+    // K3.18: "avauksesta", "avauksessa RA1": avaus on paikka, ei menetelmä, kun muu mittaus on selvästi mukana
+    if (piste.avaus && /(^| )(rakenne)?avauk(sesta|sessa|seen|sen kautta)( |$)|(^| )ra ?\d+(:?(sta|ssa|aan|een))( |$)/u.test(t) &&
+      Object.keys(piste).some((id) => !["avaus", "aisti", "nayte"].includes(id) && piste[id] >= 4)) delete piste.avaus;
     const jarj = Object.keys(piste).map((id) => ({ id, p: Math.round(piste[id] * 10) / 10 })).sort((a, b) => b.p - a.p);
     const [e1, e2] = jarj;
     if (!e1 || e1.p < 1.5) return { id: null, varma: false, ehdokkaat: jarj.filter((x) => x.p >= 1).slice(0, 2) };

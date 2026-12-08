@@ -38,7 +38,8 @@
 
     S.havainnot.forEach((h) => {
       const m = M.menetelma(h.menetelma);
-      const puuttuu = havaintoPuutteet(h);
+      // K3.21: tarkistuskohta lyhyesti ("kuva: paine-eromittarin lukema, varmista")
+      const puuttuu = havaintoAukot(h).map((x) => x.tyyppi === "kuvasta" && /\?$/.test(x.l) ? "varmista, näkyykö kuvassa " + Kuvasta.asetus(h, x.f).mita : x.l);
       if (!puuttuu.length) return;
       out.push({
         tyyppi: "havainto", id: h.id, otsikko: nro(h) + " · " + (Model.sijaintiTeksti(h.sijainti) || m.nimi),
@@ -90,6 +91,10 @@
         Meter.rowIssues(h, f).forEach((x, i) => lisaa("k:" + f.k + ":r" + i, x, "taulukko", f));
         return;
       }
+      // K3.21: kuvassa näkyvä tieto (mittarin lukema, purkin numero) on tarkistuskohta, ei kirjoitettava kenttä
+      const kt = f.req && window.Kuvasta ? Kuvasta.tila(h, f) : null;
+      if (kt === "kuva") return;
+      if (kt) { lisaa("k:" + f.k, Kuvasta.teksti(h, f, kt), "kuvasta", f); return; }
       if (f.req && tyhja(h.kentat[f.k])) lisaa("k:" + f.k, f.l.toLowerCase(), "kentta", f);
     });
     if (m.id === "avaus" && !h.kuvat.length) lisaa("avauskuva", "kuva avauksesta", "kuva");

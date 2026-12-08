@@ -270,7 +270,8 @@
       $(".card-link").setAttribute("aria-label", "Avaa havaintokortti" + (warn ? ", puuttuu: " + miss.join(", ") : "") + (fields ? ", " + fields + " kenttää" : ""));
       // Menetelmän vähimmäistiedot: mitä puuttuu ja mitä sanoa
       const m = M.menetelma(h.menetelma);
-      const needF = M.kentat(h).filter((f) => f.req && (f.t === "table" ? !M.rivit(h, f).length : h.kentat[f.k] == null || String(h.kentat[f.k]).trim() === ""));
+      const kuvassa = (f) => window.Kuvasta && Kuvasta.tila(h, f) === "kuva";   // K3.21
+      const needF = M.kentat(h).filter((f) => f.req && !kuvassa(f) && (f.t === "table" ? !M.rivit(h, f).length : h.kentat[f.k] == null || String(h.kentat[f.k]).trim() === ""));
       /* K3.8: heti kun menetelmä on tiedossa, tarkistuslista siitä mitä kirjata. Kohta rastittuu, kun se on sanottu. */
       const nb = $("[data-need]");
       const reqF = h.menetelma && mode === "hav" ? M.kentat(h).filter((f) => f.req) : [];
@@ -280,8 +281,10 @@
         const ok = (f) => !needF.includes(f);
         nb.classList.toggle("valmis", !needF.length);
         nb.innerHTML = '<span><b>' + esc(m.nimi) + (needF.length ? " · kirjaa" : " · kaikki kirjattu ✓") + "</b>" +
-          '<span class="cl-lista">' + reqF.map((f) => '<span class="cl-k' + (ok(f) ? " ok" : "") + '">' + (ok(f) ? "✓" : "○") + " " + esc(f.l) + "</span>").join("") + "</span>" +
-          (needF.length ? '<small>Sano esim. ”' + esc(window.FieldFill ? FieldFill.hint(needF[0]) : "") + "”</small>" : "") + "</span>";
+          '<span class="cl-lista">' + reqF.map((f) => '<span class="cl-k' + (ok(f) ? " ok" : "") + '">' + (ok(f) ? "✓" : "○") + " " + esc(f.l) + (kuvassa(f) ? " (kuva)" : "") + "</span>").join("") + "</span>" +
+          (needF.length ? (window.Kuvasta && Kuvasta.onKuvasta(h, needF[0])
+            ? '<small>Kuvaa ' + esc(Kuvasta.asetus(h, needF[0]).mita) + " tai sano luku</small>"
+            : '<small>Sano esim. ”' + esc(window.FieldFill ? FieldFill.hint(needF[0]) : "") + "”</small>") : "") + "</span>";
       }
       paintEhd();
       paintReq();
@@ -440,14 +443,21 @@
         const i = x.kuvat.indexOf(kuvaId), olet = !x.menetelma || Auto.oletusMenetelma(x);
         return olet && (i === 0 || !x.menetelma || x.menetelma === "aisti") ? "menetelma" : i >= 1 ? "lisa" : null;
       };
-      if (!vaihe()) return;
+      // K3.21: menetelmä tiedossa ja sillä on kuvassa näkyviä tietoja: kuva tunnistetaan myös niitä varten
+      const kuvastaVarten = () => window.Kuvasta && Kuvasta.tarvitsee(x);
+      if (!vaihe() && !kuvastaVarten()) return;
       try {
         const [e] = await Kuvatunnistus.ehdota(blob);
+        if (window.Kuvasta && Kuvasta.merkitse(x, kuvaId, e ? e.id : "")) { Model.saveHavainto(x).catch(() => {}); if (x === h && alive) paintStatus(); }
+        if (!vaihe()) return;
         if (!e || !M.MENETELMAT.some((m) => m.id === e.id && !m.piilotettu) && e.id !== "seuranta") return;
         if (vaihe() === "menetelma") {
           if (e.id === "seuranta") laiteVihje.add(x.id);
           else { Auto.asetaKuva(x, e); await Auto.apply(x); }
         } else if (vaihe() === "lisa" && lisaRooli(x, e.id)) {
+          // K3.21: mittarin kuva kirjauksen omaan tietoon (esim. merkkiainekokeen painesuhde): luetaan kuvasta, ei kysytä
+          const r = lisaRooli(x, e.id), f = r.tyyppi === "kentta" && M.kentat(x).find((y) => y.k === r.k);
+          if (f && window.Kuvasta && Kuvasta.tila(x, f) === "kuva") { if (x === h && alive) { paintStatus(); toast(f.l + ": luetaan kuvasta", 2500); } return; }
           lisaVihje.set(x.id, { id: e.id, kuva: kuvaId, p: e.p });
         } else return;
         if (x === h && alive) { paintMethods(); paintStatus(); paintEhd(); }
@@ -515,6 +525,7 @@
       if (emo.kaOsa) c.kaOsa = emo.kaOsa;
       if (v.id === "nayte" && emo.menetelma === "avaus" && emo.kentat.tunnus) c.kentat.avaus = emo.kentat.tunnus;
       c.kuvat = [v.kuva];
+      if (window.Kuvasta) Kuvasta.merkitse(c, v.kuva, v.id);   // K3.21: mittarin kuva: lukema luetaan kuvasta
       applyMemory(c);
       if (Auto.autoKohta) Auto.autoKohta(c);
       if (Auto.autoTunnus) Auto.autoTunnus(c);
@@ -524,7 +535,7 @@
       paintThumbs(); paintStatus(); paintEhd();
       if (window.Kuvatunnistus) Kuvatunnistus.opi(v.id, v.kuva).catch(() => {});
       const nimi = M.menetelma(v.id).nimi;
-      const kentat = v.id === "nayte" ? [] : M.kentat(c).filter((f) => f.req && ["num", "text", "select"].includes(f.t) && !c.kentat[f.k]).slice(0, 4);
+      const kentat = v.id === "nayte" ? [] : M.kentat(c).filter((f) => f.req && ["num", "text", "select"].includes(f.t) && !c.kentat[f.k] && !(window.Kuvasta && Kuvasta.tila(c, f) === "kuva")).slice(0, 4);
       const a = await arvoSheet(c, kentat, nimi + " " + nro(c));
       if (a) { Object.assign(c.kentat, a); M.laske(c); await Model.saveHavainto(c); }
       viimeLapsi = { id: c.id, aika: Date.now() };

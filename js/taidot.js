@@ -225,6 +225,10 @@
       if (tyhjaa) lisaa("k:" + f.k, f.l.toLowerCase(), f.t === "table" ? "taulukko" : "kentta", f);
     }));
   }
+  /* K3.21: taito "kysy: <kenttä>" = arvo kysytään aina, vaikka se näkyisi kuvassa */
+  function kysyAina(h, k) {
+    return aktiiviset().filter((t) => koskee(t, h)).some((t) => t.kysy.some((x) => x.k === k && sopii(x, h)));
+  }
   function muista(h) {
     if (!h) return "";
     return aktiiviset().filter((t) => koskee(t, h) && t.muista).map((t) => t.muista.trim()).join(" ");
@@ -424,7 +428,7 @@
     lista: () => taidot.slice().sort((a, b) => (a.id === OMAT ? -1 : b.id === OMAT ? 1 : 0) || String(a.nimi).localeCompare(String(b.nimi), "fi")),
     hae: (id) => taidot.find((x) => x.id === id) || tiimin().find((x) => x.id === id) || null,
     tiimin, tiimiPaalla, kopioiOmaksi,
-    oletukset, aukot, muista, laajenna, komento, kunnossa, raportille,
+    oletukset, aukot, kysyAina, muista, laajenna, komento, kunnossa, raportille,
     havaitse, korjattuMenetelma, ehdotukset: () => tila.ehdotukset.slice(), hyvaksy, hylkaa, kokoamisehdotukset, kokoa,
     kaytto: (id) => tila.kaytto[id] || 0, mittari, mittarit: () => JSON.parse(JSON.stringify(mittarit)), yhteenveto,
     _tila: () => tila

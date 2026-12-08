@@ -419,7 +419,8 @@ input.flag{border:2px solid #c9771d !important;background:#fff4e5}
 /* Pohjapiirroksen zoomaus */
 .zoomable{touch-action:pan-x pan-y;overscroll-behavior:contain}
 .zoomable.zoomed{touch-action:none}
-.zinner{position:relative;transform-origin:0 0;will-change:transform}
+.zinner{position:relative;transform-origin:0 0}   /* K3.18: will-change vain eleen aikana (zoom.js), muuten zoomattu kuva jää rakeiseksi */
+.pohja-terava{position:absolute;display:none;pointer-events:none}
 .zinner .pin{transform:translate(-50%,-50%) scale(calc(1 / var(--z, 1)))}
 .zctl{position:absolute;right:6px;top:6px;display:flex;flex-direction:column;gap:5px;z-index:3;pointer-events:none}
 .zctl button{pointer-events:auto}   /* K3.11: vain painike sieppaa napautuksen, ei koko palkki */
@@ -921,13 +922,16 @@ textarea{overflow:hidden;resize:none}
 .minipohja img{position:absolute;left:50%;top:50%;width:400%;max-width:none;pointer-events:none}
 .minipohja .mp-dot{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);background:var(--note,#c2410c);color:#fff;font-size:11px;font-weight:700;border-radius:999px;padding:2px 6px;box-shadow:0 0 0 2px #fff}
 .poimitut{margin-top:10px}
-.poimitut .chip.poim{background:#eef4fb;border-color:#c8d9ee}
+.poimitut .chip.poim{background:#eef4fb;border-color:#c8d9ee;max-width:100%;white-space:normal;text-align:left;height:auto;min-height:36px;line-height:1.3;padding-top:6px;padding-bottom:6px;border-radius:16px;flex-shrink:1}
 .poimitut .chip.poim span{color:var(--muted,#667);font-weight:400}
 .aukot .card-h h2{color:#8a4a0f}
 .aukot.ok .card-b{color:var(--ok);display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .aukko{border-top:1px solid var(--line)}
 .aukko>.row{width:100%;background:none;border:0;text-align:left;padding:12px 14px;display:flex;align-items:center;gap:10px}
 .aukko-pallo{width:10px;height:10px;border-radius:50%;border:2px solid #c2410c;flex:none}
+.aukko-pallo.kuva{border-color:#2563eb;border-style:dashed}   /* K3.21: tarkistuskohta: riittää, että näkyy kuvassa */
+.poimitut .chip.poim.kuvasta{background:#eef7f0;border-color:#bfdcc6}
+.poimitut .chip.poim.kuvasta svg{width:14px;height:14px;vertical-align:-2px;margin-right:2px}
 .aukko.auki{background:#fffaf3}
 .aukko-ed{padding:0 14px 14px}
 .aukko-nap{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
@@ -1152,12 +1156,14 @@ a.row.u-kal,a.row.u-lt{background:var(--raised);border:1px solid var(--line);bor
 .lk-ohje-n{display:flex;gap:6px;margin-top:6px}
 .lk-ohje-n button{font:inherit;font-size:13px;padding:5px 10px;border-radius:8px;border:1px solid var(--line-strong);background:#fff;color:var(--ink);cursor:pointer}
 .lk-plan.u-plan{cursor:crosshair}
+.lk-oltxt{display:block;grid-column:1/-1;margin-bottom:6px}.lk-oltxt input{width:100%;font-size:16px;padding:9px 10px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;color:var(--ink)}
 .lk-olot{display:grid;grid-template-columns:1fr 1fr;gap:8px 10px;padding-top:12px}
 .lk-ol{display:flex;flex-direction:column;gap:3px;font-size:13px;color:var(--muted)}
 .lk-in{display:flex;align-items:center;gap:4px}
 .lk-in input{flex:1;min-width:0;font-size:16px;padding:8px 9px;border:1px solid var(--line-strong);border-radius:8px;background:#fff;color:var(--ink)}
 .lk-in i{font-style:normal;color:var(--muted);min-width:22px}
-.lk-vaihe{grid-column:1 / -1;margin-top:4px}
+.lk-vaihe{grid-column:1 / -1;margin:0 0 2px}
+.lk-kopioi{grid-column:1 / -1;justify-self:start;white-space:normal;text-align:left;height:auto;padding:7px 10px}
 .lk-olot .hint{grid-column:1 / -1}
 .pin.lk.lk-rivi{position:static;transform:none;flex:none;margin-right:10px;box-shadow:none}
 .lk-puute{color:var(--note-line)}
