@@ -82,11 +82,13 @@ async def main():
         await pg.click('[data-lka="kumoa"]'); await pg.wait_for_timeout(300)
         check("Kumoa poistaa juuri lisätyn (LK4)", await pg.evaluate("App.S.kohde.lampokuvat.length") == 3)
         # Olosuhteet ja vaihe
+        # K3.19: vaihe ensin (LK1–LK3 kuvattiin normaalissa käyttötilanteessa, joten alipaineistettuna on uusi vaihe)
+        await pg.click('[data-vaihe="Alipaineistettuna"]'); await pg.wait_for_timeout(300)
         for k_, v in [("t_sisa", "21,5"), ("t_ulko", "-5"), ("paine", "-3"), ("rh", "30")]:
             await pg.fill(f'[data-olo="{k_}"]', v); await pg.dispatch_event(f'[data-olo="{k_}"]', "change"); await pg.wait_for_timeout(150)
-        await pg.click('[data-vaihe="Alipaineistettuna"]'); await pg.wait_for_timeout(300)
         r = await pg.evaluate("App.S.kohde.lampoOlot")
-        check("kuvausolosuhteet tallessa luvuin", r == {"t_sisa": 21.5, "t_ulko": -5, "paine": -3, "rh": 30, "vaihe": "Alipaineistettuna"}, r)
+        check("kuvausolosuhteet tallessa luvuin", {x: r.get(x) for x in ["t_sisa", "t_ulko", "paine", "rh", "vaihe"]} == {"t_sisa": 21.5, "t_ulko": -5, "paine": -3, "rh": 30, "vaihe": "Alipaineistettuna"}
+              and r["vaiheet"]["Alipaineistettuna"] == {"t_sisa": 21.5, "t_ulko": -5, "paine": -3, "rh": 30}, r)
         await pg.screenshot(path=OUT + "/k316_02_lk_nakyma.png", full_page=True)
         # Koko näyttö: ohje ja painikkeet kuvan päällä, napautus toimii
         await pg.evaluate("window.scrollTo(0, 0)"); await pg.click('.lk-yla [data-z="full"]'); await pg.wait_for_timeout(500)

@@ -97,15 +97,15 @@ async def main():
         check("2. kuva: Puun kosteusmittaus tähän kirjaukseen?", "Puun kosteusmittaus tähän kirjaukseen?" in eh and "Kuva 2" in eh, eh.replace("\n", " | "))
         await pg.screenshot(path=OUT + "/k310_01_lisakuva.png")
         await pg.click('[data-c="lisa"]'); await pg.wait_for_timeout(700)
-        check("lukema kysytään heti numeronäppäimistöllä", await pg.locator('.sheet input[data-k="arvo"][inputmode="decimal"]').count() == 1)
+        # K3.21: mittarin kuva riittää, lukema luetaan kuvasta raporttiin (ei syöttöikkunaa)
+        check("lukema luetaan kuvasta: ei syöttöikkunaa", await pg.locator('.sheet input[data-k="arvo"]').count() == 0)
         await pg.screenshot(path=OUT + "/k310_02_lukema.png")
-        await pg.fill('.sheet input[data-k="arvo"]', "26"); await pg.click('.sheet [data-v="1"]'); await pg.wait_for_timeout(900)
         r = await pg.evaluate("""async (hid) => { const e = App.S.havainnot.find(x => x.id === hid), c = App.S.havainnot.find(x => x.emo === hid && x.menetelma === 'puukosteus');
           const f = c && await DB.get('tiedostot', c.kuvat[0]);
-          return { emoKuvat: e.kuvat.length, c: c && { kuvat: c.kuvat.length, arvo: c.kentat.arvo, tila: c.sijainti.tilaId, nro: c.nro }, emoTila: e.sijainti.tilaId, tiedosto: f && f.havaintoId === (c && c.id) }; }""", hid)
+          return { emoKuvat: e.kuvat.length, c: c && { kuvat: c.kuvat.length, arvo: c.kentat.arvo, kuvasta: Kuvasta.tila(c, M.kentat(c).find((y) => y.k === 'arvo')), tila: c.sijainti.tilaId, nro: c.nro }, emoTila: e.sijainti.tilaId, tiedosto: f && f.havaintoId === (c && c.id) }; }""", hid)
         check("alikirjaus Puun kosteusmittaus tehtiin samaan kohtaan", r["c"] and r["c"]["tila"] == r["emoTila"] and r["c"]["nro"], r)
         check("mittarikuva siirtyi alikirjaukseen", r["emoKuvat"] == 1 and r["c"] and r["c"]["kuvat"] == 1 and r["tiedosto"], r)
-        check("lukema 26 tallentui", r["c"] and r["c"]["arvo"] == "26", r)
+        check("lukema luetaan kuvasta (ei puutetta)", r["c"] and r["c"]["arvo"] is None and r["c"]["kuvasta"] == "kuva", r)
         check("ilmoitus kertoo lisäyksestä", "lisätty kirjaukseen" in await pg.inner_text("body"))
 
         await kuva("nayte")
@@ -121,7 +121,7 @@ async def main():
         # Lukema sanelemalla: Myöhemmin, sitten "puun kosteus 24" menee juuri lisättyyn mittaukseen
         await kuva("puukosteus")
         await pg.click('[data-c="lisa"]'); await pg.wait_for_timeout(700)
-        await pg.click('.sheet [data-v="0"]'); await pg.wait_for_timeout(700)
+        if await pg.locator('.sheet [data-v="0"]').count(): await pg.click('.sheet [data-v="0"]'); await pg.wait_for_timeout(700)
         await sanele(pg, "puun kosteus 24")
         r = await pg.evaluate("""(hid) => { const e = App.S.havainnot.find(x => x.id === hid), cs = App.S.havainnot.filter(x => x.emo === hid && x.menetelma === 'puukosteus').sort((a, b) => b.created - a.created);
           return { arvo: cs[0] && cs[0].kentat.arvo, csanelu: cs[0] && cs[0].sanelu, emoSanelu: e.sanelu, body: document.body.innerText }; }""", hid)
@@ -141,12 +141,11 @@ async def main():
         await pg.goto(U + "#/k/" + kid + "/kuvaus?menetelma=merkkiaine&tila=" + t129); await pg.wait_for_timeout(1300)
         if await pg.query_selector(".qp [data-qskip]"): await pg.click(".qp [data-qskip]"); await pg.wait_for_timeout(300)
         await kuva(None); await kuva("paine")
+        # K3.21: painemittarin kuva merkkiainekokeessa: painesuhde luetaan kuvasta, ei kysytä
         eh = await pg.inner_text("[data-ehd]")
-        check("merkkiainekoe + painemittari: Painesuhde mittarista?", "Painesuhde mittarista?" in eh, eh.replace("\n", " | "))
-        await pg.click('[data-c="lisa"]'); await pg.wait_for_timeout(600)
-        await pg.fill('.sheet input[data-k="paine"]', "-6"); await pg.click('.sheet [data-v="1"]'); await pg.wait_for_timeout(800)
-        r = await pg.evaluate("() => { const h = " + UUSIN + "; return { m: h.menetelma, paine: h.kentat.paine, kuvat: h.kuvat.length, lapset: App.S.havainnot.filter(x => x.emo === h.id).length }; }")
-        check("painesuhde -6 tallentui kokeeseen, kuva jäi kokeeseen", r["m"] == "merkkiaine" and r["paine"] == "-6" and r["kuvat"] == 2 and r["lapset"] == 0, r)
+        check("merkkiainekoe + painemittari: ei kysytä lukemaa", "mittarista?" not in eh and await pg.locator('.sheet input[data-k="paine"]').count() == 0, eh.replace("\n", " | "))
+        r = await pg.evaluate("() => { const h = " + UUSIN + "; return { m: h.menetelma, paine: h.kentat.paine || null, kuvat: h.kuvat.length, kuvasta: Kuvasta.kuvasta(h).map((x) => x.f.k), lapset: App.S.havainnot.filter(x => x.emo === h.id).length }; }")
+        check("painesuhde luetaan kuvasta, kuva jäi kokeeseen", r["m"] == "merkkiaine" and r["paine"] is None and r["kuvasta"] == ["paine"] and r["kuvat"] == 2 and r["lapset"] == 0, r)
 
         # ---------- 4) Kortti näyttää lapset ----------
         await pg.goto(U + "#/k/" + kid + "/h/" + hid); await pg.wait_for_timeout(1200)
