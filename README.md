@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K3.22
+## Tila: versio K3.23
 
 | Valmis | Kuvaus |
 |---|---|
@@ -63,6 +63,7 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Kuvausolosuhteet vaiheittain (K3.20) | Normaalilla käyttötilanteella ja alipaineistetulla tilanteella omat olosuhteet (kohde.lampoOlot.vaiheet; ylätaso = nykyinen vaihe, vanhat tallenteet toimivat). Vaiheen valinta ennen kuvausta korjaa vaiheen, kuvauksen jälkeen aloittaa uuden vaiheen; toisen vaiheen ulko- ja sisälämpötilan ja RH:n voi kopioida yhdellä napautuksella (paine-ero aina erikseen). Kirjaus saa sanotun tai nykyisen vaiheen olosuhteet, vaihe täyttyy oletuksena nykyisestä. Viimeistely kertoo puuttuvat arvot vaiheittain; vienti olosuhteet_vaiheittain ja md:n Vaihe-sarake. Sanelu-painike: pelkät olosuhteet tallentuvat kuvausolosuhteiksi ilman kirjausta (laji vaihdettavissa kirjaukseksi tai muistiinpanoksi). Korjattu: lämpökuvauksen tunnistus olosuhteista ei ollut varma Sanelu-painikkeen komentona ilman sanaa paine-ero. |
 | Kuvasta luettavat tiedot (K3.21) | Mittarin lukema, purkin numero tai tulosnäyttö on tarkistuskohta, ei kirjoitettava kenttä (js/kuvasta.js): kirjaus on kunnossa, kun lukema on saneltu TAI kuvassa on tiedon näyttävä kuva. Kuvatunnistus merkitsee mittarin kuvan (h.kuvaLuokat); jos tunnistus ei ole varma, Raporttia varten vielä kysyy ”Näkyykö … kuvassa?” ja Näkyy kuvassa -painike kuittaa (h.kuvasta). Rakennekerrokset, vetokokeen murtotapa ja VSS-tarkastus vaativat aina tutkijan kuittauksen; pintakosteuden vertailukohta tarvitsee oman kuvan. Taidon kysy-sääntö pakottaa luvun kysymisen. Kuvan kautta kuitattu näkyy chipinä (napautus: Ei näy kuvassa). Kamera ei avaa lukeman syöttöä, kun mittarin kuva tunnistettiin, ja tarkistuslista näyttää ”✓ … (kuva)”. Vienti: luetaan_kuvista (kenttä, kuvaviitteet, peruste), kirjattu_klo paikallisena aikana, LUE_MINUT kohta 23. Korjattu: ”paine-ero käytävään 112 nähden” ei enää kirjaa tilanumeroa paine-eroksi. |
 | Korjauksia kuvakaappauksista (K3.22) | Sanelun rakennekerrokset: ”muovi” tunnistetaan materiaaliksi ja paksuus ilman yksikköä (”mineraalivilla 150”) tulkitaan millimetreiksi, ellei perässä ole muuta yksikköä (%, °, Pa, kpl). Pitkä tunnistettu tieto rivittyy kortin sisään eikä valu reunan yli. Kysymys muotoon ”Näkyykö kuvassa rakennekerrokset …?”. Katselmuksen laskurit päivittyvät, kun vastaus rastittaa kysymyksen. |
+| Vaiheistettu tutkimussuunnitelma (K3.23) | Lähtötietopaketin kohdalla voi olla "vaihe": 2 ja "ehto" (Kalkkinokantie 8.12.2026: vaihe 2 tehdään, jos alkututkimus tukee tarvetta). Odottava kohta näkyy kohdesivulla otsikon Vaihe 2, tarvittaessa alla, eikä se ole kesken, viimeistelyn puute, kalustoa eikä menetelmätunnistuksen vihje. Ensimmäinen kirjaus kohtaan aloittaa sen. Suunnitelman laskuri: tehty · avoinna · tarvittaessa. Vienti: vaihe, ehto, aloitettu; LUE_MINUT kohta 3. Tutkimuksen paketissa voi olla haastattelukysymyksiä ja aineistopyyntöjä: kortti Haastattelu ja aineisto. |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 
