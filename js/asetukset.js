@@ -18,7 +18,6 @@
     { k: "opit.jaa", t: "bool", d: true, nimi: "Yhteiset opit", ohje: "Kaikki opettavat samaa Kirjuria: omat opit (kuvat, sanelut, tilalyhenteet, taidot ja sanasto) jaetaan tiimille ja muiden opit ovat käytössä tässä puhelimessa. Oppeja hallitaan kohdassa Yhteiset opit." },
     { k: "af.tila", t: "bool", d: true, nimi: "Tila", ohje: "Pois: tila valitaan itse." },
     { k: "af.rakenneosa", t: "bool", d: true, nimi: "Rakenneosa (lattia, seinä, katto …)" },
-    { k: "af.tulos", t: "bool", d: true, nimi: "Tulos (poikkeama / ei huom.)" },
     { k: "af.kentat", t: "bool", d: true, nimi: "Mittausarvot ja kentät", ohje: "Lukemat, mittalaite, materiaali, näytetyyppi jne." },
     { k: "af.kaosa", t: "bool", d: true, nimi: "Kuntoarvion rakennusosa" },
     { k: "af.tunnus", t: "bool", d: true, nimi: "Tunnusten numerointi (MIK1, RH2 …)", ohje: "Pois: tunnus kirjoitetaan itse." },
@@ -40,6 +39,8 @@
     { k: "kamera.valve", t: "bool", d: true, nimi: "Näyttö pysyy päällä kuvatessa" },
 
     { ryhma: "Tarkistus ja pohjakuva" },
+    { k: "pohja.merkitse", t: "valinta", d: "mittaus", nimi: "Merkitse kohta pohjakuvaan Valmiin jälkeen", ohje: "Kysytään vain, kun kerroksella on pohjakuva eikä kohtaa ole vielä merkitty. Peruuta jatkaa merkitsemättä.",
+      o: [["mittaus", "Mittauspisteet (RH, avaus, näyte, merkkiaine …)"], ["aina", "Jokainen kirjaus"], ["ei", "Ei kysytä"]] },
     { k: "pohja.tilat", t: "valinta", d: "varmat", nimi: "Pohjakuvasta tunnistetut tilat", o: [["varmat", "Varmat lisätään suoraan, epävarmat tarkistetaan"], ["kaikki", "Kaikki tarkistetaan ennen lisäystä"]] }
   ];
   const DEF = {};

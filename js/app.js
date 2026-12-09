@@ -136,10 +136,20 @@
       return [useita && k && k.nimi, Model.tilaNimi(t) || (s.piste ? "kohta pohjakuvassa" : ""), s.rakenneosa].filter(Boolean).join(" · ");
     },
 
+    /* K4: tulos näkyy vain, kun tutkija on valinnut sen (tai kuntotarkastuksen ja kuntoarvion osioissa).
+       Sanelusta tai tarkistuslistasta päätelty tulos ei kulje raporttiin tutkijan nimissä. */
+    tulos(h) {
+      if (!h || !h.tulos) return null;
+      const ka = (window.AKK && AKK.aktiivinen()) || (window.Kuntoarvio && Kuntoarvio.aktiivinen());
+      return ka || !(h.auto && h.auto.tulos) ? h.tulos : null;
+    },
+
     tilaStatus(t) {
       const obs = S.havainnot.filter((h) => h.sijainti && h.sijainti.tilaId === t.id);
-      if (obs.some((h) => h.tulos === "poikkeama")) return "poikkeama";
-      if (obs.length || (t.merkinta && t.merkinta.tila === "tarkastettu")) return "tarkastettu";
+      if (obs.some((h) => Model.tulos(h) === "poikkeama")) return "poikkeama";
+      // K4: kirjaus ei tee tilasta tarkastettua; Tarkastettu on tutkijan kuittaus
+      if (t.merkinta && t.merkinta.tila === "tarkastettu") return "tarkastettu";
+      if (obs.length) return "kirjauksia";
       if (t.merkinta && t.merkinta.tila === "ei_paasya") return "ei_paasya";
       if (t.merkinta && t.merkinta.tila === "rajattu") return "rajattu";   // tutkimuksen rajaus (K3.10)
       return "ei_tutkittu";
@@ -243,14 +253,16 @@
       (o.right || "") + "</header>";
   }
 
+  function uusiTeksti() { return (window.Kuntoarvio && Kuntoarvio.aktiivinen()) || (window.AKK && AKK.aktiivinen()) ? "Uusi havainto" : "Uusi kirjaus"; }
   /* Alapalkki (Teemu 25.11.2026): Muistio – Kamera – Sanelu. Sanelu: pidä pohjassa (sanelu.js). */
   function bottomnav(active) {
     const k = S.kohde.id;
     const kam = S.kamera || "#/k/" + k + "/kuvaus";
     return '<nav class="kalapalkki">' +
-      '<a class="ka-btn" href="#/k/' + k + '/muistio"' + (active === "muistio" ? ' aria-current="page"' : "") + ">" + icon("edit") + "<span>Muistio</span></a>" +
-      '<a class="ka-btn ka-kamera" href="' + kam + '">' + icon("cam") + "<span>Kamera</span></a>" +
-      '<button class="ka-btn ka-sanelu" type="button" data-sanelu aria-label="Pidä pohjassa ja sanele">' + icon("mic") + "<span>Sanelu</span></button>" +
+      // K4: kolme selkeää tapaa aloittaa, jokaisessa lyhyt selite (Teemu 9.12.2026: iso painike pois, alapalkki aina peukalon alla)
+      '<a class="ka-btn" href="#/k/' + k + '/muistio"' + (active === "muistio" ? ' aria-current="page"' : "") + ">" + icon("edit") + "<span>Muistiinpano</span><small>ilman kuvaa</small></a>" +
+      '<a class="ka-btn ka-kamera" href="' + kam + '">' + icon("cam") + "<span>" + uusiTeksti() + "</span><small>kuva + sanelu</small></a>" +
+      '<button class="ka-btn ka-sanelu" type="button" data-sanelu aria-label="Sanele: pidä pohjassa tai napauta">' + icon("mic") + "<span>Sanele</span><small>pidä pohjassa</small></button>" +
       "</nav>";
   }
 
@@ -258,7 +270,8 @@
   function fab(href) { S.kamera = href; return ""; }
 
   function pinClass(h) {
-    return h.tulos === "poikkeama" ? "p-note" : h.tulos === "ok" ? "p-ok" : "p-n";
+    const tl = Model.tulos(h);
+    return tl === "poikkeama" ? "p-note" : tl === "ok" ? "p-ok" : "p-n";
   }
 
   /* Varmuuskopion tila: onko kohteessa muutoksia viimeisen ZIP-viennin jälkeen */
@@ -289,6 +302,24 @@
     return me.nimet.some((n) => t.includes(n) || n.includes(t));
   }
 
+  /* K4: asennus aloitusnäyttöön. Linkin saanut tutkija näkee ohjeen, kunnes sovellus on asennettu. */
+  let asennusKehote = null;
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); asennusKehote = e; const b = document.querySelector("[data-act=asenna]"); if (b) b.classList.remove("hidden"); });
+  window.addEventListener("appinstalled", () => { asennusKehote = null; const c = document.querySelector(".asennus"); if (c) c.remove(); });
+  function asennettu() { try { return matchMedia("(display-mode: standalone)").matches || navigator.standalone === true; } catch (e) { return false; } }
+  function asennusKortti() {
+    if (asennettu()) return "";
+    let piilossa = false; try { piilossa = localStorage.getItem("ks.asennus.ohita") === "1"; } catch (e) { /* ohita */ }
+    if (piilossa) return "";
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), samsung = /SamsungBrowser/i.test(navigator.userAgent);
+    const ohje = ios ? "Safarissa: Jaa-painike → <b>Lisää Koti-valikkoon</b>."
+      : samsung ? "Avaa tämä osoite <b>Chromessa</b> (Samsung Internet ei asenna oikein) ja valitse ⋮ → <b>Asenna sovellus</b>."
+      : "Chromessa: ⋮ → <b>Asenna sovellus</b> (tai <i>Lisää aloitusnäyttöön</i>).";
+    return '<section class="card asennus"><div class="card-b"><div class="u-rivi"><h2 class="grow">Asenna Kirjuri puhelimeen</h2><button class="link" data-act="asennusOhita">Myöhemmin</button></div>' +
+      '<p style="margin:6px 0 10px">Asennettuna Kirjuri aukeaa omana sovelluksenaan ja toimii myös ilman verkkoa. ' + ohje + "</p>" +
+      '<button class="btn btn-primary btn-block' + (asennusKehote ? "" : " hidden") + '" data-act="asenna">' + icon("download") + "Asenna nyt</button></div></section>";
+  }
+
   /* ---------------- Näkymä: kohteet ---------------- */
   async function viewHome(seq) {
     S.kohde = null;
@@ -300,7 +331,7 @@
     const rivi = (k, hav) => {
       const st = vientiTila(k, hav);
       return '<a class="row" href="#/k/' + k.id + '" data-haku="' + esc([k.nimi, k.osoite, k.projektinro, k.tutkija].filter(Boolean).join(" ").toLowerCase()) + '" style="text-decoration:none;color:inherit"><div class="grow"><div class="t">' + esc(k.nimi || "Nimetön kohde") +
-        '</div><div class="s">' + esc([k.osoite, k.pvm ? UI.pvm(k.pvm) : "", hav.length + " havaintoa", k.pilvi ? "pilvessä" : ""].filter(Boolean).join(" · ")) + "</div>" +
+        '</div><div class="s">' + esc([k.osoite, k.pvm ? UI.pvm(k.pvm) : "", hav.length + (hav.length === 1 ? " kirjaus" : " kirjausta"), k.pilvi ? "pilvessä" : ""].filter(Boolean).join(" · ")) + "</div>" +
         (st.msg ? '<div class="s vienti ' + st.cls + '">' + esc(st.msg) + "</div>" : "") + "</div>" + icon("back", "flip") + "</a>";
     };
     for (const k of kohteet) {
@@ -318,13 +349,14 @@
       '<main class="view no-nav">' +
       (Dictation.supported() || (Dictation.tila && Dictation.tila().MODE === "laite") ? "" : '<div class="alert info">' + icon("alert") + "<div>Tämä selain ei tue puheentunnistusta. Sanelut tallennetaan äänitteinä, ja tekstin voi kirjoittaa tai sanella näppäimistön mikrofonilla.</div></div>") +
       '<button class="btn btn-primary btn-block uk-iso" data-act="newKohde">' + icon("plus") + "Uusi kohde</button>" +
+      asennusKortti() +
       (kohteet.length ? haku + '<section class="card"><div class="card-h"><h2>' + (muut.length ? "Omat kohteet" : "Kohteet") + '</h2><span class="meta">' + omat.length + "</span></div>" + rows + "</section>" +
           (muut.length ? '<details class="card vocab" data-muut><summary class="card-h"><h2>Muiden kohteet</h2><span class="meta">' + muut.length + "</span></summary>" + muutRows + "</details>" : "")
         : '<section class="card"><div class="card-h"><h2>Näin pääset alkuun</h2></div><div class="card-b"><ol class="start-steps">' +
-          "<li><b>Uusi kohde ja lähtötiedot.</b> Tuo Clauden lähtötietopaketti, tarjous, pohjakuvat tai asiakirjat. Voit myös aloittaa ilman.</li>" +
-          "<li><b>Pohjakuva.</b> Tilat tunnistetaan pohjakuvasta, ja havainnot voi merkitä siihen.</li>" +
-          "<li><b>Kuva + sanelu.</b> Ota kuva, pidä mikrofonia pohjassa ja kerro havainto. <i>Seuraava</i> tallentaa ja aloittaa uuden.</li>" +
-          "<li><b>Viimeistele kohde.</b> Ennen lähtöä sovellus näyttää, mitä puuttuu, ja vie aineiston ZIP-pakettina raportointiin.</li></ol></div></section>") +
+          "<li><b>Uusi kohde.</b> Valitse raportti ja anna kohteelle nimi. Lähtötietopaketin, pohjakuvan ja tarjouksen voi tuoda, jos ne ovat valmiina.</li>" +
+          "<li><b>Uusi kirjaus.</b> Ota kuva ja kerro, mitä teet ja näet: ”RH-mittaus olohuoneen lattiaan, syvyys 40, RH 82, lämpötila 20”. Menetelmä, tila ja lukemat tunnistetaan puheesta, ja sovellus kertoo, mitä raportti vielä tarvitsee.</li>" +
+          "<li><b>Viimeistele ja vie.</b> Sovellus tarkistaa puutteet ja vie aineiston ZIP-pakettina raportointiin.</li></ol>" +
+          '<p class="hint" style="margin:8px 0 0">Tiedot tallentuvat vain tähän puhelimeen, kunnes viet ne. Vie paketti jokaisen kenttäpäivän päätteeksi.</p></div></section>') +
       (window.Cloud && Cloud.enabled ? "<div data-pilvikohteet></div>" : "") +
       '<details class="card vocab"><summary class="card-h"><h2>Asetukset, tili ja työkalut</h2></summary><div class="card-b">' +
       (window.CloudUI ? CloudUI.accountHtml() : "") +
@@ -344,6 +376,15 @@
       const d = app().querySelector("[data-muut]"); if (d && q) d.open = true;
     };
     if (window.CloudUI) CloudUI.bindHome(app());
+    // K4: kohteesta poistuttaessa muistutus, jos kirjauksia ei ole viety (tiedot vain tässä puhelimessa)
+    const ed = S.edellinenKohde; S.edellinenKohde = null;
+    if (ed) {
+      const kk = kohteet.find((x) => x.id === ed);
+      if (kk && !kk.pilvi) {
+        const hv = await DB.byKohde("havainnot", kk.id), st = vientiTila(kk, hv);
+        if (st.cls === "warn" && hv.length) setTimeout(() => toast((kk.nimi || "Kohde") + ": kirjaukset ovat vain tässä puhelimessa", 6000, { label: "Vie nyt", fn: () => { location.hash = "#/k/" + kk.id + "/lahto"; } }), 400);
+      }
+    }
     if (window.Dictation && Dictation.puheKortti) Dictation.puheKortti(app().querySelector("[data-puhe]"));
   }
 
@@ -375,7 +416,7 @@
     const tun = h.kentat && h.kentat.tunnus;
     const u = Model.url(h.kuvat[0]);
     const puut = Check.havaintoPuutteet(h);
-    const ots = nro(h) + " " + (m ? m.nimi : "Menetelmä puuttuu") + (tun ? " – " + tun : "") + (t ? " / " + Model.tilaNimi(t) : "");
+    const ots = nro(h) + " " + (m ? m.nimi : "Menetelmä puuttuu") + (tun ? " " + tun : "") + (t ? " · " + Model.tilaNimi(t) : "");
     const ala = [h.sanelu ? (h.sanelu.length > 80 ? h.sanelu.slice(0, 80) + "…" : h.sanelu) : (h.aanitteet && h.aanitteet.length ? "Sanelu äänitteenä" : ""), h.kuvat.length ? h.kuvat.length + " kuva" + (h.kuvat.length > 1 ? "a" : "") : "ei kuvia"].filter(Boolean).join(" · ");
     return '<a class="kr' + (puut.length ? " puute" : "") + '" href="#/k/' + k.id + "/h/" + h.id + '"><span class="kr-kuva">' + (u ? '<img src="' + u + '" alt="">' : icon("mic")) + "</span>" +
       '<span class="kr-teksti"><span class="kr-ots">' + esc(ots) + '</span><span class="kr-ala">' + esc(ala) + "</span>" +
@@ -391,11 +432,11 @@
       (sub ? '<div class="s">' + esc(sub) + "</div>" : "") + "</div>" + icon("back", "flip") + "</a>";
     return lisaRivi("#/k/" + k.id + "/havainnot", "list", "Kaikki kirjaukset", S.havainnot.length + " kirjausta · haku ja tiloittain") +
       (S.havainnot.length && k.suunnitelma.length ? lisaRivi("#/k/" + k.id + "/kalusto", "check", "Kalusto mukaan", (() => { const e = Kalusto.laske(); return e.n + " / " + e.all + " pakattu"; })()) : "") +
-      (window.Paikannus && !Paikannus.saatavilla(k) ? '<div class="row pk-ei">' + icon("pin") + '<div class="grow"><div class="t">Seuranta: ei käytettävissä</div><div class="s">' +
-        esc(Paikannus.puute(k) || "") + "</div></div></div>" : "") +
+      // K4: ei-käytettävissä-rivi pois (ei toimintoa); nimi Tilaehdotus, jotta se ei sekoitu olosuhdeseurantaan
+
       (window.Paikannus && Paikannus.saatavilla(k) ? (() => {
         const t = Paikannus.tilanne(), o = Paikannus.osumat();
-        return '<button class="row" data-act="paikannus" style="width:100%;text-align:left;background:none;border:0">' + icon("pin") + '<div class="grow"><div class="t">Seuranta: ' + (k.paikannus ? "päällä" : "pois") + '</div><div class="s">' +
+        return '<button class="row" data-act="paikannus" style="width:100%;text-align:left;background:none;border:0">' + icon("pin") + '<div class="grow"><div class="t">Tilaehdotus askelista: ' + (k.paikannus ? "päällä" : "pois") + '</div><div class="s">' +
           esc(k.paikannus ? (t.virhe ? t.virhe : !t.on ? "Napauta käynnistääksesi anturit" : t.alussa ? "Alkaa ensimmäisestä tilavalinnasta" : "Ehdottaa tiloja kirjauksessa") +
             (o.n ? " · osumat " + (o.top1 || 0) + "/" + o.n + " ensimmäisenä, " + (o.top3 || 0) + "/" + o.n + " kolmen joukossa" : "")
             : "Ehdottaa kirjauksessa todennäköisimmän tilan askelten ja kompassin perusteella. Näyttö pysyy päällä; taskussa näyttö pimenee.") + "</div></div>" +
@@ -406,12 +447,12 @@
       lisaRivi("#/k/" + k.id + "/yleiskuvat", "image", "Yleiskuvat", ykN ? ykN + " kuvaa" : "Julkisivut ja tilat ilman havaintoa") +
       (seurPlan ? "" : lisaRivi("#/k/" + k.id + "/seuranta", "pin", "Olosuhdeseuranta", seurN ? seurN + " mittalaitetta" : "Mittalaitteiden sijainnit")) +
       (k.suunnitelma.some((p) => p.menetelma === "lampokuvaus") ? "" : lisaRivi("#/k/" + k.id + "/lampo", "pin", "Lämpökuvaus", (k.lampokuvat || []).length ? k.lampokuvat.length + " LK-merkintää" : "LK-merkinnät pohjakuvaan: kohta ja kuvaussuunta")) +
-      (kaPlan ? "" : lisaRivi("#/k/" + k.id + "/kuntoarvio", "list", "Kuntoarvio", "Rakennusosat, kuntoluokat ja käyttöiät")) +
-      (k.suunnitelma.some((p) => M.menetelma(p.menetelma).akk) ? "" : lisaRivi("#/k/" + k.id + "/akk", "list", "Asuntokaupan kuntotarkastus", window.AKK && k.akk ? (() => { const e = AKK.edistyminen(); return e.n + " / " + e.all + " osiota käyty"; })() : "Osiot, poikkeamat ja rajaukset")) +
+      (kaPlan || k.raportti !== "kuntoarvio" ? "" : lisaRivi("#/k/" + k.id + "/kuntoarvio", "list", "Kuntoarvio", "Rakennusosat, kuntoluokat ja käyttöiät")) +
+      (k.suunnitelma.some((p) => M.menetelma(p.menetelma).akk) || k.raportti !== "asuntokauppa" ? "" : lisaRivi("#/k/" + k.id + "/akk", "list", "Asuntokaupan kuntotarkastus", window.AKK && k.akk ? (() => { const e = AKK.edistyminen(); return e.n + " / " + e.all + " osiota käyty"; })() : "Osiot, poikkeamat ja rajaukset")) +
       lisaRivi("#/k/" + k.id + "/suunnitelma", "edit", "Muokkaa suunnitelmaa", "") +
       (k.tilat.length ? '<button class="row" data-act="rajaus" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit">' + icon("check") + '<div class="grow"><div class="t">Tutkimuksen rajaus</div><div class="s">' +
         esc((() => { const n = k.tilat.filter((t) => Model.tilaStatus(t) === "rajattu").length; return n ? (k.tilat.length - n) + " / " + k.tilat.length + " tilaa tutkimuksessa" : "Valitse tutkittavat tilat"; })()) + "</div></div>" + icon("back", "flip") + "</button>" : "") +
-      lisaRivi("#/k/" + k.id + "/lahtotiedot", "download", "Lähtötiedot", docs ? docs + " tiedostoa" : "Clauden paketti, tarjous, pohjakuvat, asiakirjat");
+      lisaRivi("#/k/" + k.id + "/lahtotiedot", "download", "Lähtötiedot", docs ? docs + " tiedostoa" : "Lähtötietopaketti, tarjous, pohjakuvat, asiakirjat");
   }
 
   /* K3.7: lähtötietojen huomiot ja aiemmat tutkimukset yhtenä avattavana rivinä */
@@ -454,6 +495,7 @@
      Alapalkissa Muistio – Kamera – Sanelu. */
   async function viewKohde() {
     const k = S.kohde;
+    S.edellinenKohde = k.id;
     const pr = Model.edistyminen();
     await Model.ensureUrls(S.havainnot.map((h) => h.kuvat[0]).filter(Boolean));
     const lt = k.lahtoTila || {}, docs = KaLahto.siirra(k).length;
@@ -464,7 +506,8 @@
     const nx = seuraavaKohta();
     let seur = "";
     if (eiLahtotietoja) {
-      seur = '<a class="row u-lt" href="#/k/' + k.id + '/lahtotiedot">' + icon("download") + '<div class="grow"><div class="t">Lähtötiedot</div><div class="s">Clauden paketti, tarjous, pohjakuvat tai asiakirjat. Voit aloittaa kirjaukset myös ilman.</div></div>' + icon("back", "flip") + "</a>";
+      // K4: katselmuksessa perushaastattelu näkyy heti myös ilman lähtötietoja
+      seur = (!k.suunnitelma.length && Katselmus.seuraavaHtml() || "") + '<a class="row u-lt" href="#/k/' + k.id + '/lahtotiedot">' + icon("download") + '<div class="grow"><div class="t">Lähtötiedot</div><div class="s">Lähtötietopaketti, tarjous, pohjakuvat tai asiakirjat. Voit aloittaa kirjaukset myös ilman.</div></div>' + icon("back", "flip") + "</a>";
     } else if (!k.suunnitelma.length && Katselmus.seuraavaHtml()) {
       seur = Katselmus.seuraavaHtml();
     } else if (nx) {
@@ -511,7 +554,7 @@
     const muutHtml = muut.length ? '<div class="pl-kohta' + (muutAuki ? " auki" : "") + '">' +
       (k.suunnitelma.length ? '<button class="row pl-row" data-act="uKohta" data-id="muut"><span class="pl-m"></span><div class="grow"><div class="t">' + (k.suunnitelma.length ? "Suunnitelman ulkopuoliset" : "Kirjaukset") + "</div></div>" +
         '<span class="count">' + muut.length + "</span>" + icon("back", muutAuki ? "up" : "down") + "</button>" : "") +
-      (muutAuki ? '<div class="pl-sis">' + muut.map(kirjausRivi).join("") + "</div>" : "") + "</div>" : "";
+      (muutAuki ? '<div class="pl-sis' + (k.suunnitelma.length ? "" : " pl-sis-tasa") + '">' + muut.map(kirjausRivi).join("") + "</div>" : "") + "</div>" : "";
 
     const puuteN = S.havainnot.filter((h) => Check.havaintoPuutteet(h).length).length;
     const pros = pr.all ? Math.round(pr.done / pr.all * 100) : 0;
@@ -564,8 +607,9 @@
       '<main class="view kohde-uusi">' + KaLahto.tilaHtml() +
       (window.Tutkimukset ? Tutkimukset.riviHtml(k) : "") +
       (rap ? "" : Raportit.riviHtml(k)) +
-      '<a class="u-paa" href="#/k/' + k.id + '/kuvaus"><span class="u-paa-ik">' + icon("cam") + '</span><span class="grow"><span class="u-paa-t">' + ohje + '</span><span class="u-paa-s">Ota kuva ja kerro, mitä näet</span></span></a>' +
       seur + ennen +
+      // K4: iso Uusi kirjaus -painike pois; ennen ensimmäistä kirjausta lyhyt ohje alapalkin painikkeeseen
+      (!S.havainnot.length ? '<div class="u-aloita">' + icon("cam") + '<div><b>Kirjaa alhaalta: ' + ohje + '.</b> Ota kuva ja kerro, mitä näet. Menetelmä ja tila tunnistetaan puheesta.</div></div>' : "") +
       pohja + (window.Osiot ? Osiot.html(k) : "") +
       (window.Seuranta && seurLaitteet.length ? Seuranta.kohdeRivi() : "") +
       (window.Lampokuvat && !k.suunnitelma.some((p) => p.menetelma === "lampokuvaus") ? Lampokuvat.kohdeRivi() : "") +
@@ -573,7 +617,7 @@
       suunnitelma + muistio +
       '<a class="u-viim" href="#/k/' + k.id + '/lahto"><div class="grow"><div class="t">Viimeistele ja tee raportti</div>' +
         '<div class="s">' + esc(puuteN ? "Raporttia varten vielä: " + puuteN + (puuteN === 1 ? " kirjaus" : " kirjausta") : S.havainnot.length ? "Raportointipaketti ja tarkistukset" : "Kun kirjaukset on tehty") + "</div></div>" + icon("back", "flip") + "</a>" +
-      '<details class="card vocab"><summary class="card-h"><h2>Lisää toimintoja</h2><span class="meta">Kohteen tiedot, lähtötiedot, seuranta, kalusto …</span></summary><div class="card-b" style="padding-top:0">' +
+      '<details class="card vocab"><summary class="card-h"><h2>Lisää toimintoja</h2><span class="meta">Kohteen tiedot, lähtötiedot, yleiskuvat …</span></summary><div class="card-b" style="padding-top:0">' +
         '<a class="row" href="#/k/' + k.id + '/tiedot" style="text-decoration:none;color:inherit">' + icon("edit") + '<div class="grow"><div class="t">Kohteen tiedot</div><div class="s">' + esc([k.osoite, k.projektinro].filter(Boolean).join(" · ") || "Nimi, osoite, projektinumero, vienti") + "</div></div>" + icon("back", "flip") + "</a>" +
         (rap ? '<button class="row" data-act="raporttiVaihda" style="width:100%;text-align:left;background:none;border:0">' + icon("list") + '<div class="grow"><div class="t">Raporttityyppi</div><div class="s">' + esc(rap.nimi) + " · vaihda</div></div>" + icon("back", "flip") + "</button>" : "") +
         (window.Tutkimukset ? '<button class="row" data-act="uusiTutkimus" style="width:100%;text-align:left;background:none;border:0">' + icon("plus") + '<div class="grow"><div class="t">Uusi tutkimus tähän kohteeseen</div><div class="s">Oma raportti, esim. lisätutkimus tai näytteenotto myöhemmin</div></div>' + icon("back", "flip") + "</button>" : "") +
@@ -617,6 +661,16 @@
     const uimg = up && up.querySelector("img");
     if (uimg && ker) { const talteen = () => { if (uimg.naturalWidth) kuvaSuhde[ker.planId] = uimg.naturalWidth + "/" + uimg.naturalHeight; }; if (uimg.complete) talteen(); else uimg.addEventListener("load", talteen, { once: true }); }
     // Kamerasta Valmis (K3.3): "Kirjaus tallennettu" ja + Seuraava
+    if (S.jalkiMerkinta && window.Plan) {
+      const hm = Model.havainto(S.jalkiMerkinta); S.jalkiMerkinta = null;
+      if (hm) setTimeout(() => {
+        const mm = hm.menetelma ? M.menetelma(hm.menetelma) : null;
+        const sij = Object.assign({}, hm.sijainti || {});
+        if (!sij.kerrosId && k.kerrokset[0]) sij.kerrosId = k.kerrokset[0].id;
+        Plan.locationSheet(sij, async (s2) => { hm.sijainti = s2; Auto.manual(hm, "tila"); await Model.saveHavainto(hm); renderPaikallaan(); },
+          { title: "Merkitse kohta pohjakuvaan", hint: "Napauta kohtaa, jossa " + ((hm.kentat && hm.kentat.tunnus) || nro(hm)) + " tehtiin", noPart: true, paikannus: false });
+      }, 300);
+    }
     if (S.jalkiToast) {
       const jt = S.jalkiToast; S.jalkiToast = null;
       setTimeout(() => toast(jt.msg, 4500, jt.act ? { label: jt.act.label, fn: () => { location.hash = jt.act.href; } } : null), 450);
@@ -793,6 +847,8 @@
     /* Uusi kohde: nimi (valinnainen) ja tutkija, sitten Lähtötiedot-vaihe, jossa kaikki tuontitavat. */
     /* Uusi kohde (K3.3): oma näkymä, jossa raportti ja nimi; lähtötiedot myöhemmin tai paketista */
     newKohde() { location.hash = "#/uusi"; },
+    async asenna() { if (!asennusKehote) return; asennusKehote.prompt(); try { await asennusKehote.userChoice; } catch (e) { /* ohita */ } asennusKehote = null; render(); },
+    asennusOhita() { try { localStorage.setItem("ks.asennus.ohita", "1"); } catch (e) { /* ohita */ } const c = document.querySelector(".asennus"); if (c) c.remove(); },
     raporttiVaihda() { Raportit.vaihda(S.kohde, () => render()); },
     tutkimukset() { Tutkimukset.valitse(() => render()); },
     uusiTutkimus() { Tutkimukset.uusi(() => render()); },
@@ -810,9 +866,9 @@
     async paikannus() {
       const k = S.kohde, t = Paikannus.tilanne();
       // Päällä mutta anturit eivät käy (esim. iPhone vaatii napautuksen): käynnistetään, ei sammuteta
-      if (k.paikannus && !t.on) { const ok = await Paikannus.kaynnista(); toast(ok ? "Seuranta käynnissä" : "Anturit eivät käynnisty: " + Paikannus.tilanne().virhe, 3500); render(); return; }
+      if (k.paikannus && !t.on) { const ok = await Paikannus.kaynnista(); toast(ok ? "Tilaehdotus käynnissä" : "Anturit eivät käynnisty: " + Paikannus.tilanne().virhe, 3500); render(); return; }
       const ok = await Paikannus.asetaPaalle(!k.paikannus);
-      toast(k.paikannus ? (ok ? "Seuranta päällä. Valitse tila ensimmäisessä kirjauksessa, niin seuranta alkaa siitä." : "Anturit eivät käynnisty: " + Paikannus.tilanne().virhe) : "Seuranta pois", 4000);
+      toast(k.paikannus ? (ok ? "Tilaehdotus päällä. Valitse tila ensimmäisessä kirjauksessa, niin ehdotus alkaa siitä." : "Anturit eivät käynnisty: " + Paikannus.tilanne().virhe) : "Tilaehdotus pois", 4000);
       render();
     },
     /* Seurannan loki: jako (puhelin), lataus tai leikepöytä. Jakona .txt, koska Android ei jaa .json-tiedostoja. */

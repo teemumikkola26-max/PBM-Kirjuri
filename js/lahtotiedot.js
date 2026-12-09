@@ -2,7 +2,7 @@
    lahtotiedot.js – Lähtötiedot-vaihe (#/k/<id>/lahtotiedot)
 
    Yksi paikka kaikille lähtötiedoille. Kaikki tavat näkyvät kerralla:
-     - Clauden lähtötietopaketti (suositus)            #/k/<id>/lahtotiedot/claude
+     - Lähtötietopaketti (suositus)            #/k/<id>/lahtotiedot/claude
      - Tarjous tai tutkimussuunnitelma (PDF, puhelin)   PlanImport.importPdf
      - Pohjakuvat kerroksittain                         #/k/<id>/lahtotiedot/pohjat
      - Asiakirjat ja piirustukset (puhelin, taustalla)  KaLahto.lisaa
@@ -39,7 +39,7 @@
     app().innerHTML = App.topbar({ title: "Lähtötiedot", sub: uusi ? "Uusi kohde · valitse, miten tuot tiedot" : k.nimi, back: "#/k/" + k.id }) +
       '<main class="view no-nav">' + KaLahto.tilaHtml() +
       '<a class="lt-kortti suositus" href="' + base() + '/claude">' +
-        '<span class="lt-ik">' + icon("download") + '</span><span class="lt-tx"><span class="lt-t">Clauden lähtötietopaketti <span class="lt-badge">Suositus</span></span>' +
+        '<span class="lt-ik">' + icon("download") + '</span><span class="lt-tx"><span class="lt-t">Lähtötietopaketti <span class="lt-badge">Suositus</span></span>' +
         '<span class="lt-s">Kaikki aineisto kerralla · tarkin</span>' +
         '<span class="lt-chips"><span>Suunnitelma</span><span>Kerrokset ja tilat</span><span>Pohjakuvat</span><span>Kuntoarvio</span><span>Huomioitavaa</span></span>' +
         (t.claude ? '<span class="lt-tehty">' + icon("check") + "Tuotu " + UI.pvm(t.claude) + "</span>" : "") + "</span>" + icon("back", "flip") + "</a>" +
@@ -54,7 +54,7 @@
         KaLahto.siirra(k).map((x) => '<div class="row" style="padding:8px 0"><div class="grow"><div class="t">' + esc(x.nimi) + '</div><div class="s">' + esc(x.laji || "") + "</div></div>" +
           '<button class="icon-btn" data-lahto-del="' + x.id + '" aria-label="Poista tiedosto">' + icon("trash") + "</button></div>").join("") +
         '<p class="hint">Tiedostot kulkevat ZIP-paketissa kansiossa lahtotiedot/.</p></div></details>' : "") +
-      '<p class="hint" style="text-align:center;margin:16px 8px 6px">Tapoja voi yhdistää, esim. Clauden paketti nyt ja pohjakuvat myöhemmin. Tänne pääsee kohteen sivulta milloin tahansa.</p>' +
+      '<p class="hint" style="text-align:center;margin:16px 8px 6px">Tapoja voi yhdistää, esim. lähtötietopaketti nyt ja pohjakuvat myöhemmin. Tänne pääsee kohteen sivulta milloin tahansa.</p>' +
       '<a class="btn btn-block" href="#/k/' + k.id + '" style="margin-top:6px">' + (uusi ? "Aloita ilman lähtötietoja" : "Valmis") + "</a>" +
       "</main>";
     const paivita = () => { if (/\/lahtotiedot($|\?)/.test(location.hash)) view(null, q); };
@@ -79,7 +79,7 @@
   function viewClaude() {
     const k = S.kohde;
     let tab = "tiedosto";
-    app().innerHTML = App.topbar({ title: "Clauden lähtötietopaketti", sub: "Lähtötiedot", back: base() }) +
+    app().innerHTML = App.topbar({ title: "Lähtötietopaketti", sub: "Lähtötiedot", back: base() }) +
       '<main class="view no-nav">' +
       '<section class="card"><div class="card-h"><h2>1 · Tee paketti Claudessa</h2></div><div class="card-b"><ol class="start-steps">' +
         "<li>Aloita Claudessa uusi keskustelu ja pyydä lähtötietopaketti Kirjuriin (taito <b>pbm-lahtotiedot</b>).</li>" +
@@ -88,7 +88,7 @@
       '<section class="card"><div class="card-h"><h2>2 · Tuo paketti</h2></div><div class="card-b">' +
         '<div class="seg lt-tabs" role="tablist"><button role="tab" data-tab="tiedosto" aria-selected="true">Tiedosto</button><button role="tab" data-tab="teksti" aria-selected="false">Liitä teksti</button></div>' +
         '<div data-pane="tiedosto"><button class="btn btn-block lt-drop" data-tiedosto>' + icon("upload") + "Valitse paketti (.zip tai .json)</button></div>" +
-        '<div data-pane="teksti" class="hidden"><label class="field"><span>Paketin teksti</span><textarea data-teksti rows="6" placeholder="Kopioi Clauden vastaus kokonaan ja liitä tähän"></textarea></label>' +
+        '<div data-pane="teksti" class="hidden"><label class="field"><span>Paketin teksti</span><textarea data-teksti rows="6" placeholder="Liitä paketin teksti kokonaan ja liitä tähän"></textarea></label>' +
         '<button class="btn btn-primary btn-block" data-jatka>Jatka</button></div>' +
       "</div></section>" +
       '<p class="hint">Seuraavaksi näet kaikki poimitut tiedot lähteineen ja hyväksyt ne. Lopuksi liität alkuperäiset tiedostot, jolloin pohjakuvat asettuvat kerroksille.</p>' +

@@ -150,6 +150,9 @@
       '<h2 class="uk-ots">1. Mikä raportti kohteesta tehdään?</h2><div data-lista></div>' +
       '<label class="uk-ots" for="uk-nimi">2. Kohteen nimi</label>' +
       '<label class="field" style="margin-top:6px"><input id="uk-nimi" type="text" data-uk-nimi placeholder="esim. Koulukatu 5" autocomplete="off"></label>' +
+      // K4: osoite ja projektinumero heti (valinnaiset); viimeistely muistuttaa, jos ne puuttuvat
+      '<div class="uk-kaksi"><label class="field"><span>Osoite</span><input type="text" data-uk-osoite placeholder="valinnainen" autocomplete="off"></label>' +
+      '<label class="field"><span>Projektinumero</span><input type="text" data-uk-projekti placeholder="valinnainen" autocomplete="off"></label></div>' +
       (tutkija ? '<p class="hint" data-uk-tutkija-rivi>Tutkija: ' + esc(tutkija) + ' · <button class="link" data-uk="muutaTutkija" type="button">Muuta</button></p>'
                : '<label class="field"><span>Tutkija</span><input type="text" data-uk-tutkija placeholder="Etunimi Sukunimi"></label>') +
       '<button class="btn btn-primary btn-block" data-uk="luo" disabled>Valitse raportti ja anna nimi</button>' +
@@ -172,6 +175,9 @@
       const t = tutkijaNyt();
       try { if (t) localStorage.setItem("ks_tutkija", t); } catch (e) { /* ohita */ }
       const k = App.Model.newKohde({ nimi: o.nimi, tutkija: t });
+      const os = root.querySelector("[data-uk-osoite]"), pr = root.querySelector("[data-uk-projekti]");
+      if (os && os.value.trim()) k.osoite = os.value.trim();
+      if (pr && pr.value.trim()) k.projektinro = pr.value.trim();
       if (o.tilapainen) k.nimiTilapainen = true;
       if (o.raportti) aseta(k, o.raportti, null);
       await DB.put("kohteet", k);
@@ -199,7 +205,6 @@
       if (b.dataset.uk === "luo" && !b.disabled) {
         const k = await luoKohde({ nimi: nimiInp.value.trim(), raportti: st.raportti });
         location.hash = "#/k/" + k.id;
-        setTimeout(() => toast("Kohde luotu"), 150);
       }
     });
     paint();

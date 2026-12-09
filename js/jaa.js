@@ -86,7 +86,7 @@
       '<section class="card"><div class="card-b">' + files.map((f) =>
         '<div class="row" style="cursor:default">' + icon(onPaketti(f) ? "download" : "image") + '<div class="grow"><div class="t">' + esc(f.name) + '</div><div class="s">' +
         esc(laji(f) + (varmuus.includes(f) ? " · kohteen varmuuskopio" : onPaketti(f) ? " · lähtötietopaketti" : "")) + "</div></div></div>").join("") +
-        (paketti ? '<div class="row" style="cursor:default">' + icon("download") + '<div class="grow"><div class="t">Clauden lähtötietopaketti</div><div class="s">jaettu tekstinä</div></div></div>' : "") +
+        (paketti ? '<div class="row" style="cursor:default">' + icon("download") + '<div class="grow"><div class="t">Lähtötietopaketti</div><div class="s">jaettu tekstinä</div></div></div>' : "") +
       "</div></section>" +
       (varmuus.length ? '<button class="btn btn-block" data-palauta style="margin-bottom:12px">' + icon("download") + "Palauta kohde varmuuskopiosta</button>" : "") +
       '<section class="card"><div class="card-h"><h2>Mihin kohteeseen?</h2></div>' +

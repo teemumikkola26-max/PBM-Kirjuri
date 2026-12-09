@@ -372,7 +372,7 @@
       $(".shutter").classList.toggle("ready", liveOk());
       if (liveOk() && !wasSure) UI.buzz(25);
       wasSure = liveOk();
-      $("[data-hint]").textContent = liveOk() ? "Tallenna lukema laukaisimesta" : det ? "Näyttö löytyi" : "Tuo mittarin näyttö kuvan keskelle";
+      $("[data-hint]").textContent = liveOk() ? "Tallenna lukema: Ota kuva" : det ? "Näyttö löytyi" : "Tuo mittarin näyttö kuvan keskelle";
     }
 
     /* Näytön paikannus noin 6 kertaa sekunnissa */

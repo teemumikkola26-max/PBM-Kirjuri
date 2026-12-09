@@ -425,9 +425,10 @@
     sheet("<h3>" + esc(Model.tilaNimi(t)) + "</h3>" +
       (unconf ? '<p class="hint" style="margin-top:-4px">Tunnistettu pohjakuvasta' + (t.tunnistus.raaka ? " (luettu: " + esc(t.tunnistus.raaka) + ")" : "") + ", nimeä ei ole vielä vahvistettu.</p>" : "") +
       "<p>" + statusChip(st) +
-      (t.merkinta && t.merkinta.syy ? " " + esc(t.merkinta.syy) : "") + (obs.length ? " · " + obs.length + " havaintoa" : "") + "</p>" +
+      (t.merkinta && t.merkinta.syy ? " " + esc(t.merkinta.syy) : "") + (obs.length ? " · " + obs.length + (obs.length === 1 ? " kirjaus" : " kirjausta") : "") + "</p>" +
       '<div style="display:flex;flex-direction:column;gap:8px">' +
       '<button class="btn btn-primary" data-a="kuva">' + icon("cam") + "Kuva + sanelu tässä tilassa</button>" +
+      (!t.merkinta && obs.length ? '<button class="btn" data-a="ok">' + icon("ok") + 'Tila tarkastettu kokonaan</button>' : "") +
       (!obs.length && !t.merkinta ? '<button class="btn" data-a="ok">Tarkastettu, ei huomautettavaa</button><button class="btn" data-a="eip">Ei pääsyä + syy</button><button class="btn" data-a="raj">Ei kuulu tutkimukseen</button>' : "") +
       (t.merkinta ? '<button class="btn" data-a="clear">Poista merkintä (' + esc(M.TILASTATUS[t.merkinta.tila].l.toLowerCase()) + ")</button>" : "") +
       (kerros && kerros.planId ? '<button class="btn" data-a="place">' + icon("pin") + (t.pos ? "Siirrä merkki pohjakuvassa" : "Sijoita pohjakuvaan") + "</button>" : "") +

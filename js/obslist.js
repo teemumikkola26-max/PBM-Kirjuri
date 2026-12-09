@@ -17,7 +17,7 @@
     return norm([
       nro(h), "h" + h.nro, UI.nroLyhyt(h), h.kentat && h.kentat.tunnus,
       Model.sijaintiTeksti(h.sijainti), M.menetelma(h.menetelma).nimi, M.menetelma(h.menetelma).lyhyt,
-      h.tulos ? M.TULOKSET[h.tulos] : "", h.sanelu, h.tulkinta
+      App.Model.tulos(h) ? M.TULOKSET[App.Model.tulos(h)] : "", h.sanelu, h.tulkinta
     ].filter(Boolean).join(" "));
   }
 

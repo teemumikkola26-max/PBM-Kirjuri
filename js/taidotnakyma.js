@@ -85,7 +85,7 @@
       else if (a === "hyl") { await Taidot.hylkaa(b.dataset.id); paint(); }
       else if (a === "kokoa") { const t = await Taidot.kokoa(b.dataset.m); location.hash = "#/taidot/" + encodeURIComponent(t.id); }
       else if (a === "liita") {
-        const v = await UI.promptSheet({ title: "Liitä taito", label: "Liitä Clauden tekemä taito (teksti)", multiline: true, required: true, ok: "Jatka" });
+        const v = await UI.promptSheet({ title: "Liitä taito", label: "Liitä taito tekstinä", multiline: true, required: true, ok: "Jatka" });
         if (v) { await tuoTeksti(v); paint(); }
       } else if (a === "tiedosto") {
         const f = (await UI.pickFile(".json,.txt,.kirjuri-taito,application/json,text/plain", false))[0];

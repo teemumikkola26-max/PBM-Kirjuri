@@ -226,7 +226,7 @@
       el.classList.toggle("hidden", !nayta);
       if (!nayta) return;
       el.innerHTML = !h.kuvat.length
-        ? '<b>1. Ota kuva</b> laukaisimesta. Menetelmää tai tilaa ei tarvitse valita ensin.'
+        ? '<b>1. Ota kuva.</b> Menetelmää tai tilaa ei tarvitse valita ensin.'
         : !(h.sanelu || "").trim() ? '<b>2. Sanele</b> ja kerro, mitä teet ja näet, esim. ”Rakenneavaus ulkoseinän alaosaan, eriste kostea”.'
         : '<b>3. Paina Valmis.</b> Kirjaus tallentuu.';
     }
@@ -279,9 +279,18 @@
       if (reqF.length) {
         if (needF.length && hasContent()) { const n = $("[data-cl] .cl-n"); if (n) n.remove(); }   // puute näkyy jo listassa
         const ok = (f) => !needF.includes(f);
+        // K4: kirjattu arvo näkyviin (tunnus, tapa), jotta väärä tai juokseva arvo huomataan heti
+        const arvoTeksti = (f) => {
+          if (!ok(f) || f.t === "table" || kuvassa(f)) return "";
+          const v = String(h.kentat[f.k] == null ? "" : h.kentat[f.k]);
+          if (!v || v.length > 18) return "";
+          const a = h.auto || {};
+          const lahde = f.k === "tunnus" && a.tunnus ? " juokseva" : a["k:" + f.k] === "muisti" ? " muistettu" : "";
+          return ": <b>" + esc(v) + "</b>" + (lahde ? '<small class="cl-lahde">' + lahde + "</small>" : "");
+        };
         nb.classList.toggle("valmis", !needF.length);
         nb.innerHTML = '<span><b>' + esc(m.nimi) + (needF.length ? " · kirjaa" : " · kaikki kirjattu ✓") + "</b>" +
-          '<span class="cl-lista">' + reqF.map((f) => '<span class="cl-k' + (ok(f) ? " ok" : "") + '">' + (ok(f) ? "✓" : "○") + " " + esc(f.l) + (kuvassa(f) ? " (kuva)" : "") + "</span>").join("") + "</span>" +
+          '<span class="cl-lista">' + reqF.map((f) => '<span class="cl-k' + (ok(f) ? " ok" : "") + '">' + (ok(f) ? "✓" : "○") + " " + esc(f.l) + (kuvassa(f) ? " (kuva)" : "") + arvoTeksti(f) + "</span>").join("") + "</span>" +
           (needF.length ? (window.Kuvasta && Kuvasta.onKuvasta(h, needF[0])
             ? '<small>Kuvaa ' + esc(Kuvasta.asetus(h, needF[0]).mita) + " tai sano luku</small>"
             : '<small>Sano esim. ”' + esc(window.FieldFill ? FieldFill.hint(needF[0]) : "") + "”</small>") : "") + "</span>";
@@ -633,6 +642,16 @@
       if (toCard && saved) location.hash = "#/k/" + k.id + "/h/" + h.id;
       else location.hash = "#/k/" + k.id;
     }
+    function kysyMerkinta(h) {
+      if (arvioTila() || mode !== "hav" || (h.sijainti && h.sijainti.piste)) return false;
+      const tapa = window.Asetukset ? Asetukset.get("pohja.merkitse") : "mittaus";
+      if (tapa === "ei") return false;
+      const ke = Model.kerros((h.sijainti && h.sijainti.kerrosId) || (k.kerrokset[0] && k.kerrokset[0].id));
+      if (!ke || !ke.planId) return false;
+      if (tapa === "aina") return true;
+      const m = h.menetelma && M.menetelma(h.menetelma);
+      return !!(m && m.taso === "kohta" && !["aisti", "lampokuvaus", "muu"].includes(m.id));
+    }
     /* Valmis (K3.3): tallenna ja palaa kohteeseen. Kohdesivu kertoo "Kirjaus tallennettu" ja tarjoaa Seuraavan
        (sama menetelmä, tila ja osio). Tyhjä havainto: vain paluu. */
     async function valmis(ohita) {
@@ -655,6 +674,8 @@
         const q = ["menetelma=" + (h.menetelma || ""), h.sijainti && h.sijainti.tilaId ? "tila=" + h.sijainti.tilaId : "", h.sijainti && h.sijainti.kerrosId ? "kerros=" + h.sijainti.kerrosId : "",
           h.kaOsa ? "kaosa=" + h.kaOsa : "", h.akkOsa ? "akkosa=" + h.akkOsa : "", h.suunnitelmaId ? "kohta=" + h.suunnitelmaId : ""].filter((x) => x && !/=$/.test(x)).join("&");
         App.S.jalkiToast = { msg: (arvioTila() ? "Havainto " : "Kirjaus ") + UI.nro(h) + " tallennettu", act: { label: "+ Seuraava", href: "#/k/" + k.id + "/kuvaus" + (q ? "?" + q : "") } };
+        // K4: kohta pohjakuvaan heti (asetus; oletus: mittauspisteet), kun pohjakuva on eikä kohtaa ole merkitty
+        if (kysyMerkinta(h)) App.S.jalkiMerkinta = h.id;
       }
       location.hash = "#/k/" + k.id;
     }
@@ -934,15 +955,17 @@
       if (nahty && !force) return;
       const g = document.createElement("div");
       g.className = "cam-guide";
-      g.innerHTML = '<div class="cg-box"><h3>Näin kirjaat havainnon</h3><ol>' +
-        "<li><b>Ota kuva</b> laukaisimesta. Kuvia voi ottaa useita. Menetelmää ja tilaa ei tarvitse valita ensin.</li>" +
-        "<li><b>Pidä mikrofonia pohjassa</b> ja kerro, mitä teet ja näet: ”Rakenneavaus ulkoseinän alaosaan 101, eriste kostea”. Menetelmä ja tila tunnistetaan puheesta. Tauot eivät katkaise sanelua, ja seuraava sanelu jatkaa kesken jäänyttä lausetta. ”Piste” päättää lauseen.</li>" +
-        "<li><b>Menetelmän ja tilan voi valita myös itse</b> kuvan päältä ja yläreunasta.</li>" +
-        "<li><b>Valmis</b> tallentaa ja vie kohteeseen. Ilmoituksen <b>+ Seuraava</b> aloittaa uuden kirjauksen samassa tilassa; sanelun lopussa voit myös sanoa ”seuraava”.</li>" +
-        "<li><b>Puheohjaus:</b> menetelmä sanelun alussa (”PKO …”, ”RH-mittaus …”) valitsee menetelmän. ”Kumoa” poistaa viimeisen kuvan.</li>" +
-        "<li><b>Täydennä tiedot</b> avaa havainnon kaikki tiedot ja mittauskentät. Sen voi avata myös ilman kuvaa.</li>" +
-        "<li><b>Yleiskuva</b>-välilehdellä otat kuvia ilman havaintoa (julkisivut, tilat).</li></ol>" +
-        '<p class="hint" style="color:#ddd;margin:0 0 14px">Kaikki tallentuu heti. Sen, mitä sanelusta täytetään, voi valita Sanasto-sivulla.</p>' +
+      // K4: kolme kohtaa; muut vinkit avattavina (ensikertalainen pääsee alkuun lukematta niitä)
+      g.innerHTML = '<div class="cg-box"><h3>Näin kirjaat</h3><ol>' +
+        "<li><b>Ota kuva.</b> Kuvia voi ottaa useita.</li>" +
+        "<li><b>Sanele:</b> pidä mikrofonia pohjassa ja kerro, mitä teet ja näet, esim. ”Rakenneavaus RA1 keittiön ulkoseinän alaosaan, kipsilevy 13, mineraalivilla 100”. Menetelmä, tila ja lukemat tunnistetaan puheesta.</li>" +
+        "<li><b>Valmis</b> tallentaa. Kamerassa näkyy, mitä raportti vielä tarvitsee.</li></ol>" +
+        '<details class="cg-lisaa"><summary>Lisää vinkkejä</summary><ul>' +
+        "<li>Menetelmän ja tilan voi valita myös itse kuvan päältä ja yläreunasta.</li>" +
+        "<li>Lyhyt napautus mikrofoniin pitää sanelun päällä, kunnes napautat uudelleen. Tauot eivät katkaise sanelua.</li>" +
+        "<li>Puhekomennot: ”seuraava” tallentaa ja aloittaa uuden, ”kumoa” poistaa viimeisen kuvan, ”yleiskuva” vaihtaa yleiskuviin.</li>" +
+        "<li><b>Täydennä tiedot</b> avaa kirjauksen kaikki kentät.</li>" +
+        "<li><b>Yleiskuva</b>-välilehdellä otat kuvia ilman kirjausta (julkisivut, tilat).</li></ul></details>" +
         '<button class="btn btn-primary" data-ok>Selvä</button></div>';
       root.appendChild(g);
       g.querySelector("[data-ok]").addEventListener("click", () => { try { localStorage.setItem("ks.ohje.kuvaus", "1"); } catch (e) { /* ohita */ } g.remove(); });
@@ -953,7 +976,7 @@
       $("[data-vfmsg]").classList.add("hidden");
       if (Camera.voiValaista()) $("[data-c=valo]").classList.remove("hidden");
     } catch (e) {
-      $("[data-vfmsg]").innerHTML = "<div>Selaimen kameraa ei saatu käyttöön.<br>Laukaisin avaa puhelimen kamerasovelluksen.</div>";
+      $("[data-vfmsg]").innerHTML = "<div>Selaimen kameraa ei saatu käyttöön.<br>Ota kuva avaa puhelimen kamerasovelluksen.</div>";
     }
 
     const ehdAjastin = setInterval(() => {

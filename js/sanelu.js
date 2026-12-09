@@ -79,15 +79,16 @@
     let rivit = "";
     if (h && (teksti || P.aanite)) {
       const olot = P.laji === "olosuhteet";
-      rivit += rivi("Tallentuu", olot ? "Kuvausolosuhteet" : kirjaus ? "Kirjaus" : "Muistiinpano", P.korjattu.laji ? "korjattu" : olot ? "lämpökuvaus" : kirjaus ? (P.cmd ? "menetelmä sanottiin" : P.aanite ? "äänite" : "kohteen tarkastus") : "ei menetelmää", "", 'data-sn="laji"');
+      rivit += rivi("Tallentuu", olot ? "Kuvausolosuhteet" : kirjaus ? "Kirjaus" : "Muistiinpano", P.korjattu.laji ? "korjattu" : olot ? "lämpökuvaus" : kirjaus ? (P.cmd ? "menetelmä tunnistettiin" : P.aanite ? "äänite" : "kohteen tarkastus") : "ei menetelmää", "", 'data-sn="laji"');
       if (olot) rivit += '<div class="sn-muut">' + esc(Lampokuvat.olotTeksti(Object.assign({}, P.olot.arvot, { vaihe: P.olot.vaihe || "" }))) + "</div>";
       if (kirjaus && !kohdeHavainnoille()) rivit += rivi("Menetelmä", m ? m.nimi + (h.kentat && h.kentat.tunnus ? " · " + h.kentat.tunnus : "") : "Valitse", P.korjattu.menetelma !== undefined ? "korjattu" : m ? "sanelusta" : "puuttuu", m ? "" : "sn-puuttuu", 'data-sn="menetelma"');
-      if (kirjaus && window.AKK && AKK.aktiivinen()) rivit += rivi("Osio", h.akkOsa ? AKK.osio(h.akkOsa).nimi : "Ei tunnistettu", h.akkOsa ? "sanelusta" : "AI tarkistaa viennissä", h.akkOsa ? "" : "sn-epavarma", 'data-sn="osio" disabled');
+      if (kirjaus && window.AKK && AKK.aktiivinen()) rivit += rivi("Osio", h.akkOsa ? AKK.osio(h.akkOsa).nimi : "Ei tunnistettu", h.akkOsa ? "sanelusta" : "tarkistetaan raportoinnissa", h.akkOsa ? "" : "sn-epavarma", 'data-sn="osio" disabled');
       if (!olot) rivit += rivi("Tila", t ? Model.tilaNimi(t) : "Ei tilaa", tilaLahde, "", 'data-sn="tila"');
       if (kirjaus && P.muutokset && P.muutokset.length) rivit += '<div class="sn-muut">Sanelusta myös: ' + esc(P.muutokset.map((c) => c.kentta + " " + c.arvo).join(" · ")) + "</div>";
     }
     P.el.innerHTML =
-      '<div class="sn-tila"><span class="sn-piste' + (P.kuuntelee ? " on" : "") + '"></span>' + esc(P.kuuntelee ? (P.dict && P.dict.mode === "audio" ? "Äänitetään… päästä irti, kun olet valmis" : "Kuuntelee… päästä irti, kun olet valmis") : valmis ? "Tarkista ja tallenna" : "Pidä Sanelu-painiketta pohjassa ja puhu") + "</div>" +
+      '<div class="sn-tila"><span class="sn-piste' + (P.kuuntelee ? " on" : "") + '"></span>' + esc(P.kuuntelee ? (P.dict && P.dict.mode === "audio" ? "Äänitetään… " : "Kuuntelee… ") + (lukittu ? "napauta Sanele uudelleen, kun olet valmis" : "päästä irti, kun olet valmis") : valmis ? "Tarkista ja tallenna" : "Pidä Sanele-painiketta pohjassa ja puhu") +
+        (!P.kuuntelee ? '<button class="sn-sulje" data-sn="peru" aria-label="Sulje">' + icon("close") + "</button>" : "") + "</div>" +
       (P.muokkaa && valmis ? '<textarea class="sn-ta" data-sn-ta aria-label="Sanelun teksti">' + esc(P.teksti) + "</textarea>"
         : '<div class="sn-teksti">' + (teksti ? esc(teksti) : P.aanite ? "Äänite tallennettu (puheentunnistus ei ollut käytössä). Teksti puretaan raportoinnissa." : '<span class="sn-vihje">Aloita menetelmällä, jos teet kirjauksen (esim. "pintakosteus, keittiö"). Muuten sanelu tallentuu muistiinpanoksi.</span>') + (P.kuuntelee ? '<span class="sn-kursori">▍</span>' : "") + "</div>") +
       rivit +
@@ -95,7 +96,7 @@
         (teksti ? '<button class="btn btn-sm sn-linkki" data-sn="muokkaa">' + (P.muokkaa ? "Valmis" : "Muokkaa tekstiä") + "</button>" : "") + "</div>" +
         '<div class="sn-napit sn-paa"><button class="btn" data-sn="kuvat">' + icon("cam") + "Lisää kuvia</button>" +
         '<button class="btn btn-primary" data-sn="tallenna">' + icon("check") + "Tallenna</button></div>" +
-        '<div class="sn-jatka">Pidä Sanelu-painiketta uudelleen, niin voit jatkaa.</div>' : "");
+        '<div class="sn-jatka">Pidä Sanele-painiketta uudelleen, niin voit jatkaa.</div>' : "");
     const ta = P.el.querySelector("[data-sn-ta]");
     if (ta) { ta.addEventListener("input", () => { P.teksti = ta.value; }); ta.focus(); }
     document.querySelectorAll("[data-sanelu]").forEach((b) => b.classList.toggle("on", !!P.kuuntelee));
@@ -161,7 +162,7 @@
     if (!b || e.button > 0) return;
     e.preventDefault();
     if (lukittu && P && P.kuuntelee) { lukittu = false; lopeta(); return; }
-    pid = e.pointerId; alas = Date.now();
+    lukittu = false; pid = e.pointerId; alas = Date.now();
     try { b.setPointerCapture(pid); } catch (err) { /* ohita */ }
     aloita();
   });
@@ -169,7 +170,7 @@
     if (pid === null || e.pointerId !== pid) return;
     pid = null;
     if (!P || !P.kuuntelee) return;
-    if (Date.now() - alas < TAP_MS) { lukittu = true; return; }
+    if (Date.now() - alas < TAP_MS) { lukittu = true; piirra(); return; }
     lopeta();
   };
   document.addEventListener("pointerup", irti);

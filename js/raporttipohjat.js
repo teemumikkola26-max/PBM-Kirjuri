@@ -70,7 +70,7 @@
       values.paikka = RN(h) + (h.kentat.tunnus ? " " + h.kentat.tunnus : "");
       values.osio = osioNimi(h);
       values.tila = Model.sijaintiTeksti(h.sijainti) || "";
-      values.tulos = h.tulos ? M.TULOKSET[h.tulos] : "";
+      values.tulos = App.Model.tulos(h) ? M.TULOKSET[App.Model.tulos(h)] : "";
       values.huomiot = [h.sanelu, h.tulkinta ? "Alustava tulkinta: " + h.tulkinta : ""].filter((x) => x && String(x).trim()).join("\n");
       const photos = [];
       if (opts.kuvat !== false) {

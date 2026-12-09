@@ -64,7 +64,7 @@
           '<p class="hint" style="margin:8px 0 0">Ei henkilöiden nimiä eikä yksilöityjä terveystietoja.</p>' +
         "</div></section>" +
         (ns.length ? '<h2 class="mu-h">Tallennetut · ' + ns.length + "</h2>" + '<div class="mu-lista">' + ns.map(noteHtml).join("") + "</div>"
-          : '<p class="hint">Muistiinpanot tulevat raportointipakettiin havaintojen rinnalle.</p>') +
+          : '<p class="hint">Muistiinpanot tulevat raportointipakettiin kirjausten rinnalle.</p>') +
         "</main>" + App.bottomnav("muistio");
       paivitaNappi();
       bindDict();

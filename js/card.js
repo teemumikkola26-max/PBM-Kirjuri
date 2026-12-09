@@ -10,7 +10,7 @@
 
   function fieldHtml(f, val, fromDict, need) {
     const lbl = '<span>' + esc(f.l) + (f.u ? ' <span class="u">(' + esc(f.u) + ")</span>" : "") + (f.req ? ' <span class="req" aria-label="pakollinen">*</span>' : "") +
-      (fromDict ? ' <span class="mp-tag">' + (fromDict === "taito" ? "taidosta" : "sanelusta") + "</span>" : "") + "</span>";
+      (fromDict ? ' <span class="mp-tag">' + ({ taito: "taidosta", muisti: "muistettu", juokseva: "juokseva" }[fromDict] || "sanelusta") + "</span>" : "") + "</span>";
     const nh = need ? '<span class="need-hint">Puuttuu · sano esim. ”' + esc(window.FieldFill ? FieldFill.hint(f) : "") + "”</span>" : "";
     const cls = need ? "field need" : "field";
     return fieldInner(f, val, lbl, cls, nh);
@@ -204,9 +204,9 @@
 
     function poimitutHtml() {
       const a = h.auto || {}, m = M.menetelma(h.menetelma), out = [];
-      const chip = (key, l, v) => out.push('<button class="chip poim" data-a="poim" data-k="' + esc(key) + '">' + (l ? "<span>" + esc(l) + "</span> " : "") + "<b>" + esc(v) + "</b></button>");
+      const chip = (key, l, v, tag) => out.push('<button class="chip poim' + (tag ? " poim-muu" : "") + '" data-a="poim" data-k="' + esc(key) + '">' + (l ? "<span>" + esc(l) + "</span> " : "") + "<b>" + esc(v) + "</b>" + (tag ? ' <span class="mp-tag">' + esc(tag) + "</span>" : "") + "</button>");
       if (h.menetelma && a.menetelma === "sanelu") chip("menetelma", "", m.nimi);
-      if (h.sijainti && h.sijainti.tilaId && a.tila === "sanelu") chip("tila", "", Model.sijaintiTeksti(h.sijainti));
+      // K4: tila näkyy jo sijaintirivillä (merkintä sanelusta), ei toista kertaa
       // K3.7: mittausrivit (sanelusta tai kuvasta) lukemina: "30 mm: RH 82 % · T 20,5 °C"
       M.kentat(h).filter((f) => f.t === "table").forEach((f) => {
         const g = M.ryhmaSarake(f), cols = (f.sarakkeet || []).filter((c) => c.mittaus);
@@ -216,10 +216,13 @@
         });
       });
       M.kentat(h).forEach((f) => {
-        if (a["k:" + f.k] !== "sanelu") return;
         if (f.t === "table") return;   // K3.7: taulukon rivit alla lukemina
         const v = h.kentat[f.k];
-        if (v != null && String(v).trim() !== "") chip("k:" + f.k, f.l, v + (f.u ? " " + f.u : ""));
+        if (v == null || String(v).trim() === "") return;
+        // K4: muistettu ja juokseva arvo näkyvät omalla merkinnällään, jotta väärä arvo ei kulje raporttiin huomaamatta
+        if (a["k:" + f.k] === "sanelu") chip("k:" + f.k, f.l, v + (f.u ? " " + f.u : ""));
+        else if (a["k:" + f.k] === "muisti") chip("k:" + f.k, f.l, v + (f.u ? " " + f.u : ""), "muistettu edellisestä");
+        else if (f.k === "tunnus" && a.tunnus) chip("k:" + f.k, f.l, v, "juokseva numero");
       });
       // K3.21: kuvassa näkyvät tiedot (luetaan raporttiin kuvasta)
       if (window.Kuvasta) Kuvasta.kuvasta(h).forEach((x) => out.push('<button class="chip poim kuvasta" data-a="kuvastapois" data-k="' + esc(x.f.k) + '" aria-label="' + esc(x.f.l) + ': luetaan kuvasta. Napauta, jos ei näy kuvassa">' + icon("image") + "<span>" + esc(x.f.l) + "</span> <b>kuvasta</b></button>"));
@@ -304,7 +307,7 @@
               ? '<p class="hint" style="margin:0 0 10px">Kohteessa ei ole asuntoja, joten asuntoa ei kysytä. <button class="link" data-a="asuntoja" data-v="1">Kohteessa on asuntoja</button></p>'
               : (h.kentat.asunto ? "" : '<button class="chip" data-a="asuntoja" data-v="0" style="margin:0 0 10px">Ei asuntoja (esim. omakotitalo)</button>'))
             : "") +
-          '<div class="grid2">' + shownF.filter((f) => f.t !== "table").map((f) => fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && (h.auto["k:" + f.k] === "sanelu" || h.auto["k:" + f.k] === "taito") ? h.auto["k:" + f.k] : false, false)).join("") + "</div>" +
+          '<div class="grid2">' + shownF.filter((f) => f.t !== "table").map((f) => fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && ["sanelu", "taito", "muisti"].includes(h.auto["k:" + f.k]) ? h.auto["k:" + f.k] : (f.k === "tunnus" && h.auto && h.auto.tunnus ? "juokseva" : false), false)).join("") + "</div>" +
           (vihje ? '<p class="hint vihje" style="margin:4px 0 10px"><b>Muista:</b> ' + esc(vihje) + "</p>" : "") +
           (h.menetelma === "paine" ? (() => {
             const t = Model.tila(h.sijainti && h.sijainti.tilaId), a = t ? Model.tilaNimi(t) : "kirjauksen tila", v = String(h.kentat.verrattuna || "").trim();
@@ -325,7 +328,7 @@
       const mittaukset = taulukot.length ? '<section class="card mittaukset-kortti"><div class="card-b">' + taulukot.map((f) => tableHtml(f, false)).join("") +
         (liputettu ? '<p class="hint" style="margin:6px 0 0">Oranssi lukema: tarkista napauttamalla.</p>' : "") + "</div></section>" : "";
       const kerrosPohja = h.sijainti && h.sijainti.kerrosId && (Model.kerros(h.sijainti.kerrosId) || {}).planId;
-      root.innerHTML = App.topbar({ title: nro(h) + (h.menetelma ? " · " + m.nimi : " · Kirjaus"), sub: Model.sijaintiTeksti(h.sijainti) || "Sijainti puuttuu", back: "#/k/" + k.id }) +
+      root.innerHTML = App.topbar({ title: nro(h) + (h.menetelma ? " · " + m.nimi + (h.kentat && h.kentat.tunnus ? " " + h.kentat.tunnus : "") : " · Kirjaus"), sub: Model.sijaintiTeksti(h.sijainti) || "Sijainti puuttuu", back: "#/k/" + k.id }) +
         '<main class="view no-nav kirjaus">' +
         // 1. Kuvat ja sijainti
         '<div class="thumbs" style="margin-bottom:10px">' + thumbs +

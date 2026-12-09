@@ -296,6 +296,7 @@
 
   const TILASTATUS = {
     tarkastettu: { l: "Tarkastettu", cls: "st-ok" },
+    kirjauksia: { l: "Kirjauksia", cls: "st-obs" },
     poikkeama: { l: "Poikkeama", cls: "st-note" },
     ei_paasya: { l: "Ei pääsyä", cls: "st-skip" },
     rajattu: { l: "Ei kuulu tutkimukseen", cls: "st-skip" },

@@ -425,8 +425,8 @@
         esc(metaTeksti(x) || [x.laji, x.sivuja > 1 ? x.sivuja + " sivua" : "", x.tapa].filter(Boolean).join(" · ")) +
         (x.poimittu ? " · " + x.poimittu + " tietoa otettu" : "") +
         '</div></div><button class="icon-btn" data-lahto-del="' + x.id + '" aria-label="Poista asiakirja">' + icon("trash") + "</button></div>").join("")
-        : '<p class="hint" style="margin:0 0 10px">Suositus: anna tarjous, piirustukset ja muut asiakirjat Clauden Lähtötiedot-projektille ja tuo sen paketti tähän. Sovellus täyttää suunnitelman, kerrokset ja tilat sekä kuntoarvion tiedot, ja tarkistat ne ennen käyttöönottoa. Asiakirjat voi myös lukea suoraan puhelimessa (hitaampi ja epätarkempi).</p>') +
-      '<button class="btn btn-primary btn-block" data-act="paketti" style="margin-top:8px">' + icon("download") + "Tuo Clauden lähtötietopaketti</button>" +
+        : '<p class="hint" style="margin:0 0 10px">Suositus: kokoa tarjouksesta, piirustuksista ja muista asiakirjoista lähtötietopaketti ja tuo se tähän. Sovellus täyttää suunnitelman, kerrokset ja tilat sekä kuntoarvion tiedot, ja tarkistat ne ennen käyttöönottoa. Asiakirjat voi myös lukea suoraan puhelimessa (hitaampi ja epätarkempi).</p>') +
+      '<button class="btn btn-primary btn-block" data-act="paketti" style="margin-top:8px">' + icon("download") + "Tuo lähtötietopaketti</button>" +
       '<button class="btn btn-block" data-lahto-add style="margin-top:8px">' + icon("upload") + "Lisää asiakirjoja (PDF tai kuva)</button>" +
       (l.length ? '<p class="hint" style="margin:8px 0 0">Asiakirjat kulkevat ZIP-paketissa kansiossa lahtotiedot/.</p>' : "") +
       "</div></section>";

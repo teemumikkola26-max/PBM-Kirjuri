@@ -39,7 +39,7 @@
     const fence = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
     if (fence) t = fence[1];
     const a = t.indexOf("{"), b = t.lastIndexOf("}");
-    if (a < 0 || b <= a) throw new Error("Tekstistä ei löytynyt pakettia. Kopioi Clauden vastauksesta koko JSON-osa.");
+    if (a < 0 || b <= a) throw new Error("Tekstistä ei löytynyt pakettia. Liitä paketin koko JSON-osa.");
     let j;
     try { j = JSON.parse(t.slice(a, b + 1)); } catch (e) { throw new Error("Paketti on katkennut tai virheellinen (" + e.message + "). Pyydä Claudea antamaan paketti uudelleen tiedostona."); }
     if (j.muoto !== MUOTO) throw new Error("Tämä ei ole lähtötietopaketti (muoto puuttuu tai on väärä).");
@@ -141,7 +141,7 @@
       if (!v) return;
       const nyk = String(a.perustiedot[f] || "").trim();
       if (nyk === v) return;
-      let huom = [epavarma(pt[f]) ? "Claude: epävarma" : "", nyk ? "Nykyinen: " + nyk : ""].filter(Boolean).join(" · ");
+      let huom = [epavarma(pt[f]) ? "paketissa epävarma" : "", nyk ? "Nykyinen: " + nyk : ""].filter(Boolean).join(" · ");
       if (f === "rakennusvuosi" && !vuosiOk(v)) huom = (huom ? huom + " · " : "") + "Epätavallinen vuosi, tarkista";
       if (/^(pintaala|kerrosala|tilavuus|tontti|huoneistoja)$/.test(f) && !lukuOk(v)) huom = (huom ? huom + " · " : "") + "Ei pelkkä luku, tarkista";
       lisa({ t: "perus", ryhma: "Kuntoarvion perustiedot", k: f, arvo: v, otsikko: PERUS[f], ote: lahdeTeksti(pt[f]), huom, muokattava: true,
@@ -155,7 +155,7 @@
       const osa = w.osa && Kuntoarvio.osa(w.osa) ? w.osa : null;
       if (w.osa && !osa) varoitukset.push("Tuntematon rakennusosa ”" + w.osa + "”: korjaus lisätään ilman osaa.");
       lisa({ t: "tyo", ryhma: "Tehdyt korjaukset", rivi, vuosi, osa, otsikko: rivi, ote: [osa ? "Osa: " + Kuntoarvio.osa(osa).nimi : "", lahdeTeksti(w)].filter(Boolean).join(" · "),
-        valittu: !epavarma(w), huom: epavarma(w) ? "Claude: epävarma" : "" });
+        valittu: !epavarma(w), huom: epavarma(w) ? "paketissa epävarma" : "" });
     });
     (kj.rakenteet || []).forEach((r) => {
       const d = Kuntoarvio.osa(r.osa);
@@ -165,7 +165,7 @@
       const o = a.osat[r.osa];
       if (o && (o.rakenteet || []).some((x) => norm(x.nimike) === norm(nimike))) return;
       lisa({ t: "rak", ryhma: "Rakennusosien rakenteet", osa: r.osa, nimike, vuosi: /^\d{4}$/.test(String(r.vuosi || "")) ? String(r.vuosi) : "", missa: r.missa || "",
-        otsikko: d.nimi + ": " + nimike + (r.vuosi ? " (" + r.vuosi + ")" : "") + (r.missa ? " – " + r.missa : ""), ote: lahdeTeksti(r), valittu: !epavarma(r), huom: epavarma(r) ? "Claude: epävarma" : "" });
+        otsikko: d.nimi + ": " + nimike + (r.vuosi ? " (" + r.vuosi + ")" : "") + (r.missa ? " – " + r.missa : ""), ote: lahdeTeksti(r), valittu: !epavarma(r), huom: epavarma(r) ? "paketissa epävarma" : "" });
     });
     // Huomioitavaa kentälle
     (j.huomiot || []).forEach((h) => {
@@ -306,7 +306,7 @@
     const teksti = await new Promise((res) => {
       let tulos = null;
       UI.sheet("<h3>Tuo lähtötietopaketti</h3>" +
-        '<p style="margin:0 0 10px">Valitse Clauden antama paketti (.zip tai .json) tai liitä sen teksti.</p>' +
+        '<p style="margin:0 0 10px">Valitse lähtötietopaketti (.zip tai .json) tai liitä sen teksti.</p>' +
         '<button class="btn btn-primary btn-block" data-tiedosto>' + UI.icon("upload") + "Valitse pakettitiedosto</button>" +
         '<label class="field" style="margin-top:12px"><span>tai liitä teksti</span><textarea data-teksti rows="5" placeholder="{ &quot;muoto&quot;: &quot;kuva-sanelu-lahtotiedot&quot;, … }"></textarea></label>' +
         '<div class="row-btns"><button class="btn" data-close>Peruuta</button><button class="btn btn-primary" data-ok>Jatka</button></div>',
@@ -385,7 +385,7 @@
         hu.map((h) => "<li>" + esc(h.teksti) + (h.lahde ? ' <span class="hint">(' + esc(h.lahde.replace(/^”[^”]*”\s*·\s*/, "")) + ")</span>" : "") + "</li>").join("") + "</ul></div></div>" : "") +
       (l.length ? '<p class="hint" style="margin:0 0 8px">' + esc(l.slice(0, 6).map((x) => x.nimi).join(", ") + (l.length > 6 ? " …" : "")) + "</p>"
         : '<p class="hint" style="margin:0 0 8px">Anna tarjous, piirustukset ja muut asiakirjat Claudelle (taito pbm-lahtotiedot) ja tuo sen paketti tähän. Sovellus täyttää suunnitelman, kerrokset, tilat ja kuntoarvion tiedot.</p>') +
-      '<button class="btn btn-primary btn-block" data-act="paketti">' + icon("download") + "Tuo Clauden lähtötietopaketti</button>" +
+      '<button class="btn btn-primary btn-block" data-act="paketti">' + icon("download") + "Tuo lähtötietopaketti</button>" +
       "</div></section>";
   }
 

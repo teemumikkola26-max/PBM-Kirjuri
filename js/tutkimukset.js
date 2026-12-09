@@ -21,7 +21,7 @@
    ========================================================================= */
 (function () {
   "use strict";
-  const SKALAARIT = ["raportti", "raporttiLahde", "oletusMenetelma", "pvm", "tutkimuspaiva", "projektinro", "tutkija", "tilaaja", "viety", "katselmus", "lampoOlot"];
+  const SKALAARIT = ["raportti", "perusOhi", "raporttiLahde", "oletusMenetelma", "pvm", "tutkimuspaiva", "projektinro", "tutkija", "tilaaja", "viety", "katselmus", "lampoOlot"];
   const TAULUT = ["suunnitelma", "seuranta", "yleiskuvat", "muistiinpanot", "lampokuvat"];   // K3.16: lämpökuvauksen LK-merkinnät
   const clone = (o) => JSON.parse(JSON.stringify(o));
   const uid = () => (window.DB ? DB.uid("tk_") : "tk_" + Date.now().toString(36));

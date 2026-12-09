@@ -148,7 +148,7 @@
     const e = edistyminen(k);
     document.getElementById("app").innerHTML = App.topbar({ title: otsikko(k), sub: k.nimi + " · " + e.done + " / " + e.all + " tehty", back: "#/k/" + k.id }) +
       '<main class="view">' +
-      (e.all ? "" : '<div class="alert info">' + icon("alert") + "<div>Katselmussuunnitelmaa ei ole. Sen saa Clauden lähtötietopaketista, kun tarjousta tai tutkimussuunnitelmaa ei vielä ole.</div></div>" +
+      (e.all ? "" : '<div class="alert info">' + icon("alert") + "<div>Katselmussuunnitelmaa ei ole. Sen saa lähtötietopaketista, kun tarjousta tai tutkimussuunnitelmaa ei vielä ole.</div></div>" +
         '<button type="button" class="btn btn-block" data-perus="1" style="margin-bottom:12px">' + icon("list") + "Käytä perushaastattelua</button>") +
       LAJIT.map(([l, n, s]) => d[l].length ? '<section class="card" id="' + l + '"><div class="card-h"><h2>' + esc(n) + '</h2><span class="meta">' + d[l].filter((x) => x.tehty).length + "/" + d[l].length + "</span></div>" +
         '<div class="card-b"><p class="hint" style="margin:0 0 8px">' + esc(s) + "</p>" + d[l].map((x) => kohta(l, x)).join("") + "</div></section>" : "").join("") +

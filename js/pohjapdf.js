@@ -145,7 +145,7 @@
         const pk = paikka(x, y, txt);
         const subj = RN(h) + (m ? " " + m.nimi : "") + (t ? " – " + Model.tilaNimi(t) : "") + (h.sanelu ? ": " + String(h.sanelu).slice(0, 160) : "");
         varatut.push(callout(doc, page, font, { x, y, boxCx: pk.cx, boxCy: pk.cy, k, T, rot, text: txt, subj, nimi: "ks-" + h.id + "-" + (n++),
-          color: rgb01(h.tulos === "poikkeama" ? VARI.poikkeama : h.tulos === "ok" ? VARI.ok : VARI.muu) }));
+          color: rgb01(App.Model.tulos(h) === "poikkeama" ? VARI.poikkeama : App.Model.tulos(h) === "ok" ? VARI.ok : VARI.muu) }));
       });
     (S.kohde.seuranta || []).filter((x) => x.nro && x.sijainti && x.sijainti.piste && x.sijainti.kerrosId === kerros.id).forEach((x) => {
       const px = x.sijainti.piste.x * PW, py = PH - x.sijainti.piste.y * PH, txt = Seuranta.tunnus(x);

@@ -48,7 +48,7 @@
 
   /* ---------- Yksiköt ---------- */
   const UNIT_RE = {
-    "%": "(?:%|prosentti[a]?|prosentin|prosentissa|rh)",
+    "%": "(?:%|prosentti[a]?|prosentin|prosentissa|rh(?!\\s?-?\\d))",   // K4: "30 RH 75": RH on seuraavan luvun avainsana
     "°C": "(?:°c|°|astetta|aste|asteen|celsiusta)",
     "mm": "(?:mm|millimetri[äa]?|millimetrin|millimetrissä|milli[äa]?|millin|millissä|milliä)",
     "cm": "(?:cm|senttimetri[äa]?|senttiä|sentin|sentissä)",
@@ -58,6 +58,17 @@
     "vrk": "(?:vrk|vuorokau[a-zä]*|päivä[äa]?|päivää)",
     "min": "(?:min|minuutti[a]?|minuutin|minuuttia|minsa?a?)",
     "m": "(?:m|metri[äa]?|metrin)"
+  };
+
+  /* K4: kirjauksen tunnus ilman avainsanaa. vali = välilyönti sallittu ("RA 2"), kiinni = vain yhteen kirjoitettu ("RH1"). */
+  const TUNNUS_ETU = {
+    rh: { vali: [], kiinni: ["rh", "m", "p"] },
+    avaus: { vali: ["ra"], kiinni: [] },
+    merkkiaine: { vali: ["mak"], kiinni: [] },
+    viilto: { vali: ["vm"], kiinni: [] },
+    hetkkost: { vali: ["hm"], kiinni: ["rh"] },
+    vetokoe: { vali: ["mp", "vk"], kiinni: [] },
+    nayte: { vali: ["mik"], kiinni: [] },
   };
 
   /* ---------- Sanasto ---------- */
@@ -185,7 +196,7 @@
   }
 
   /* ---------- Yksittäiset kentät ---------- */
-  function scalarValue(f, t) {
+  function scalarValue(f, t, h0) {
     if (f.t === "calc") return null;
     // Kellonaika: "aloitusaika 9.15", "pumppu käynnistettiin kello 9 15"
     if (f.t === "time") {
@@ -287,7 +298,22 @@
     }
     if (f.k === "tunnus") {
       const m = t.match(/(?:mittaus)?pis[a-zäö]*\s+([a-zåäö]{1,3}\s?\d{1,3})\b|(?:avau[a-zäö]*|näyt[a-zäö]*|koe|kokeen)\s+([a-zåäö]{1,3}\s?\d{1,3})\b/u);
-      const v = m && (m[1] || m[2]);
+      let v = m && (m[1] || m[2]);
+      // K4: tunnus ilman avainsanaa ("…, RH1", "RA2 avattiin …"): menetelmän tyypilliset etuliitteet.
+      // "RH" ja "M" vain ilman väliä, koska "RH 82" on lukema. Tilan tunnus ei ole kirjauksen tunnus.
+      if (!v && h0 && TUNNUS_ETU[h0.menetelma]) {
+        const tilat = new Set((((window.App && App.S && App.S.kohde) || {}).tilat || []).map((x) => String(x.tunnus || "").toLowerCase().replace(/\s/g, "")));
+        const etu = TUNNUS_ETU[h0.menetelma];
+        const osat = [];
+        osat.push(etu.vali.length ? "(?:^|[\\s,.;:(])(" + etu.vali.join("|") + ")[\\s-]?(\\d{1,2})(?![\\d,.]\\d|\\s?(?:mm|cm|%|°|astet|prosent|mill|pa(?![a-zåäö])|pascal|paskal))(?![a-zåäö0-9])" : "(x)(x)(?!)");
+        osat.push(etu.kiinni.length ? "(?:^|[\\s,.;:(])(" + etu.kiinni.join("|") + ")-?(\\d{1,2})(?![a-zåäö0-9]|[,.]\\d)" : "(x)(x)(?!)");
+        const re = new RegExp(osat.join("|"), "gu");
+        let mm;
+        while ((mm = re.exec(t))) {
+          const c = ((mm[1] || mm[3]) + (mm[2] || mm[4])).toLowerCase();
+          if (!tilat.has(c)) { v = c; break; }
+        }
+      }
       return v && /[a-zåäö]/.test(v) ? v.replace(/\s/g, "").toUpperCase() : null;
     }
     // K3.16: lämpökuvauksen LK-tunnukset täyttää Lampokuvat.taytaHavainto (ei vapaata tekstiä kenttään)
@@ -362,14 +388,16 @@
       const gu = (g && UNIT_RE[g.u]) || UNIT_RE.mm;
       push("(?:syvyy[a-zäö]*\\s+)?" + NUM + "\\s?" + gu + "(?![a-zåäö])", "g", (m) => m[1]);
       if (!g || g.u === "mm") push(NUM + "\\s?" + UNIT_RE.cm + "(?![a-zåäö])", "g", (m) => toNum(String(parseFloat(m[1].replace(",", ".")) * 10)));
+      // K4: syvyys ilman yksikköä avainsanan jälkeen ("syvyys 40", "mittaussyvyys on 40"): yksikkö = ryhmän yksikkö (mm)
+      push("(?:mittaussyvyy|syvyy|syvyydel|syvyydeltä)[a-zäö]*\\s+(?:on\\s+|oli\\s+|noin\\s+)?" + NUM + "(?![,.]?\\d)(?!\\s?(?:" + gu + "|" + UNIT_RE.cm + "|" + UNIT_RE["%"] + "|" + UNIT_RE["°C"] + "|" + UNIT_RE.m + ")(?![a-zåäö]))", "g", (m) => m[1]);
     }
     if (byUnit["%"]) {
       push(NUM + "\\s?" + UNIT_RE["%"] + "(?![a-zåäö])", "%");
-      push("(?:^|\\s)(?:rh|suhteellinen kosteus|suhteellisen kosteuden)\\s+(?:on\\s+|oli\\s+)?" + NUM + "(?!\\s?(?:" + UNIT_RE["°C"] + "|" + UNIT_RE.mm + "))", "%");
+      push("(?:^|\\s)(?:rh|suhteellinen kosteus|suhteellisen kosteuden)\\s+(?:on\\s+|oli\\s+)?" + NUM + "(?!\\d|[,.]\\d)(?!\\s?(?:" + UNIT_RE["°C"] + "|" + UNIT_RE.mm + "))", "%");
     }
     if (byUnit["°C"]) {
       push(NUM + "\\s?" + UNIT_RE["°C"] + "(?![a-zåäö])", "°C");
-      push("(?:^|\\s)(?:lämpötila|lämpö|t)\\s+(?:on\\s+|oli\\s+)?" + NUM + "(?!\\s?(?:" + UNIT_RE["%"] + "|" + UNIT_RE.mm + "))", "°C");
+      push("(?:^|\\s)(?:lämpötila|lämpö|t)\\s+(?:on\\s+|oli\\s+)?" + NUM + "(?!\\d|[,.]\\d)(?!\\s?(?:" + UNIT_RE["%"] + "|" + UNIT_RE.mm + "))", "°C");
     }
     if (byUnit["g/m³"]) {
       push(NUM + "\\s?" + UNIT_RE["g/m³"] + "(?![a-zåäö])", "g/m³");
@@ -501,7 +529,7 @@
         const mem = f.muista && Model.muistiGet(M.muistiAvain(h, f));
         if (!(mem && cur === mem)) return;
       }
-      let v = lo && LAMPO_OLOT.includes(f.k) ? lo[f.k] : f.k === "asunto" ? asunto(h, t, Model) : f.k === "verrattuna" ? verrattuna(h, Model) : scalarValue(f, t);
+      let v = lo && LAMPO_OLOT.includes(f.k) ? lo[f.k] : f.k === "asunto" ? asunto(h, t, Model) : f.k === "verrattuna" ? verrattuna(h, Model) : scalarValue(f, t, h);
       if ((v == null || v === "") && f.tilasta) v = fromRoom(f, h, Model);
       if (v == null || v === "" || v === cur) return;
       h.kentat[f.k] = v;

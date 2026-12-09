@@ -64,7 +64,7 @@
     // tilat
     S.kohde.tilat.filter((t) => t.kerrosId === kerros.id && t.pos).forEach((t) => {
       const st = Model.tilaStatus(t);
-      const col = { tarkastettu: ["#e6f0ea", "#2f6f4e"], poikkeama: ["#f7e9dc", "#a15a1e"], ei_paasya: ["#eeece5", "#7a7566"], rajattu: ["#eeece5", "#7a7566"], ei_tutkittu: ["#ffffff", "#8c8676"] }[st];
+      const col = { tarkastettu: ["#e6f0ea", "#2f6f4e"], kirjauksia: ["#e8eef6", "#33455c"], poikkeama: ["#f7e9dc", "#a15a1e"], ei_paasya: ["#eeece5", "#7a7566"], rajattu: ["#eeece5", "#7a7566"], ei_tutkittu: ["#ffffff", "#8c8676"] }[st];
       const label = (t.tunnus || t.nimi) + " · " + M.TILASTATUS[st].l;
       g.font = "600 " + Math.round(r * 0.95) + "px sans-serif";
       const w = g.measureText(label).width + r;
@@ -78,7 +78,7 @@
     // havainnot
     S.havainnot.filter((h) => h.sijainti && h.sijainti.piste && h.sijainti.kerrosId === kerros.id).forEach((h) => {
       const x = h.sijainti.piste.x * c.width, y = h.sijainti.piste.y * c.height;
-      g.fillStyle = h.tulos === "poikkeama" ? "#a15a1e" : h.tulos === "ok" ? "#2f6f4e" : "#33455c";
+      g.fillStyle = Model.tulos(h) === "poikkeama" ? "#a15a1e" : Model.tulos(h) === "ok" ? "#2f6f4e" : "#33455c";
       g.strokeStyle = "#fff"; g.lineWidth = Math.max(2, r / 5);
       g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill(); g.stroke();
       g.fillStyle = "#fff"; g.font = "700 " + Math.round(r * 0.95) + "px sans-serif";
@@ -197,7 +197,7 @@
       paiva: t.pvm || null,
       kirjaukset: (S.muutHavainnot || []).filter((h) => (h.tutkimusId || ens) === t.id).map((h) => {
         const tl = Model.tila(h.sijainti && h.sijainti.tilaId);
-        return { tunnus: RN(h), menetelma: M.menetelma(h.menetelma).nimi, mittauspisteen_tunnus: (h.kentat && h.kentat.tunnus) || null, tila: tl ? Model.tilaNimi(tl) : null, tulos: h.tulos ? M.TULOKSET[h.tulos] : null };
+        return { tunnus: RN(h), menetelma: M.menetelma(h.menetelma).nimi, mittauspisteen_tunnus: (h.kentat && h.kentat.tunnus) || null, tila: tl ? Model.tilaNimi(tl) : null, tulos: Model.tulos(h) ? M.TULOKSET[Model.tulos(h)] : null };
       })
     }));
   }
@@ -239,7 +239,7 @@
           menetelma: M.menetelma(h.menetelma).nimi,
           osa_havaintoa: (() => { const e2 = h.emo && Model.havainto(h.emo); return e2 ? RN(e2) + " " + M.menetelma(e2.menetelma).nimi + (e2.kentat && e2.kentat.tunnus ? " " + e2.kentat.tunnus : "") : null; })(),
           alimenetelmat: S.havainnot.filter((x) => x.emo === h.id).map((x) => RN(x)),
-          tulos: h.tulos ? M.TULOKSET[h.tulos] : null,
+          tulos: Model.tulos(h) ? M.TULOKSET[Model.tulos(h)] : null,
           suunnitelman_kohta: h.suunnitelmaId === "ei" ? "Ei suunnitelmassa" : (p ? Model.kohtaNimi(p) : null),
           havainto_sanelu: h.sanelu || "",
           tiedot: rivit.filter((r) => !r.mittaus).map((r) => ({ kentta: r.kentta, arvo: r.arvo, yksikko: r.yksikko })),
@@ -336,7 +336,7 @@
       if (h.kuntotarkastuksen_osio) L.push("- Kuntotarkastuksen osio: " + h.kuntotarkastuksen_osio);
       if (h.osa_havaintoa) L.push("- Osa havaintoa: " + h.osa_havaintoa + " (alimenetelmä)");
       if (h.alimenetelmat && h.alimenetelmat.length) L.push("- Alimenetelmät: " + h.alimenetelmat.join(", "));
-      L.push("- Tulos: " + (h.tulos || "ei valittu"));
+      if (h.tulos) L.push("- Tulos: " + h.tulos);   // K4: vain tutkijan valitsema tulos
       if (h.suunnitelman_kohta) L.push("- Suunnitelman kohta: " + h.suunnitelman_kohta);
       if (h.tunnistettu_sanelusta && h.tunnistettu_sanelusta.length) L.push("- Sovellus tunnisti sanelusta (tutkija ei muuttanut): " + h.tunnistettu_sanelusta.join(", "));
       if (s.pohjapiirros) L.push("- Pohjapiirroksessa: " + s.kerros + ", merkki " + h.tunnus);

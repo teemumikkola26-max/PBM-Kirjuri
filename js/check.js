@@ -42,11 +42,14 @@
       const puuttuu = havaintoAukot(h).map((x) => x.tyyppi === "kuvasta" && /\?$/.test(x.l) ? "varmista, näkyykö kuvassa " + Kuvasta.asetus(h, x.f).mita : x.l);
       if (!puuttuu.length) return;
       out.push({
-        tyyppi: "havainto", id: h.id, otsikko: nro(h) + " · " + (Model.sijaintiTeksti(h.sijainti) || m.nimi),
+        tyyppi: "havainto", id: h.id, otsikko: nro(h) + " · " + [h.menetelma ? m.nimi + (h.kentat && h.kentat.tunnus ? " " + h.kentat.tunnus : "") : "", Model.sijaintiTeksti(h.sijainti)].filter(Boolean).join(" · "),
         selite: "Puuttuu: " + puuttuu.join(", ") + ".",
         toimintoTeksti: "Täydennä"
       });
     });
+
+    // K4: raportin perustiedot raporttityypin mukaan (tutkija voi kuitata: Ei tarvita)
+    perusPuutteet(k).forEach((x) => out.push(x));
 
     if (window.Kuntoarvio) Kuntoarvio.puutteet().forEach((x) => out.push(x));
     if (window.AKK) AKK.puutteet().forEach((x) => out.push(x));
@@ -61,6 +64,20 @@
         toimintoTeksti: "Täydennä"
       });
     });
+    return out;
+  }
+
+  /* K4: raportin perustiedot. Raporttityypin mukaan: yleiskuvat ja pohjakuva laajoissa raporteissa. */
+  const YLEISKUVAT = ["katselmus", "tutkimusseloste", "kuntoarvio", "asuntokauppa", "markatila", "haittaaine"];
+  const POHJAKUVA = ["katselmus", "tutkimusseloste", "rh", "merkkiaine", "markatila", "haittaaine"];
+  function perusPuutteet(k) {
+    const out = [], ohi = new Set(k.perusOhi || []);
+    const lisaa = (id, otsikko, selite, href) => { if (!ohi.has(id)) out.push({ tyyppi: "perus", id, otsikko, selite, href, toimintoTeksti: "Lisää" }); };
+    if (tyhja(k.osoite)) lisaa("osoite", "Osoite", "Raportin yleistietoihin.", "#/k/" + k.id + "/tiedot");
+    if (tyhja(k.projektinro)) lisaa("projektinro", "Projektinumero", "Raportin yleistietoihin ja tiedostonimeen.", "#/k/" + k.id + "/tiedot");
+    const r = k.raportti || "tutkimusseloste";
+    if (YLEISKUVAT.includes(r) && !(k.yleiskuvat || []).length) lisaa("yleiskuvat", "Yleiskuvat", "Julkisivut ja kohteen yleiskuva raportin alkuun.", "#/k/" + k.id + "/kuvaus?yk=1");
+    if (POHJAKUVA.includes(r) && !(k.kerrokset || []).some((e) => e.planId)) lisaa("pohjakuva", "Pohjakuva", "Mittauspisteiden ja havaintojen sijainnit raporttiin.", "#/k/" + k.id + "/pohja");
     return out;
   }
 
@@ -115,7 +132,8 @@
     const parts = [];
     if (n("kohta")) parts.push(n("kohta") + " suunnitelman kohtaa tekemättä");
     if (n("tila")) parts.push(n("tila") + (n("tila") === 1 ? " tila" : " tilaa") + " tutkimatta");
-    if (n("havainto")) parts.push(n("havainto") + (n("havainto") === 1 ? " havainnosta" : " havainnosta") + " puuttuu tietoja");
+    if (n("perus")) parts.push("raportin perustiedoista puuttuu " + n("perus"));
+    if (n("havainto")) parts.push(n("havainto") + (n("havainto") === 1 ? " kirjauksesta" : " kirjauksesta") + " puuttuu tietoja");
     if (n("kuntoarvio")) parts.push("kuntoarvio kesken");
     if (n("akk")) parts.push("kuntotarkastus kesken");
     if (n("seuranta")) parts.push(n("seuranta") + (n("seuranta") === 1 ? " mittalaitteelta" : " mittalaitteelta") + " puuttuu tietoja");
@@ -127,15 +145,16 @@
     const k = S.kohde;
     const list = puutteet();
     await Model.ensureUrls(list.filter((x) => x.tyyppi === "havainto").map((x) => { const h = Model.havainto(x.id); return h && h.kuvat[0]; }).filter(Boolean));
-    const cnt = { tarkastettu: 0, poikkeama: 0, ei_paasya: 0, rajattu: 0, ei_tutkittu: 0 };
+    const cnt = { tarkastettu: 0, kirjauksia: 0, poikkeama: 0, ei_paasya: 0, rajattu: 0, ei_tutkittu: 0 };
     k.tilat.forEach((t) => { cnt[Model.tilaStatus(t)]++; });
     const rajattu = cnt.ei_paasya + cnt.rajattu + k.suunnitelma.filter((p) => p.pois).length;
     const tile = (n, l, cls) => '<div class="ct ' + cls + '"><b>' + n + "</b><span>" + l + "</span></div>";
 
     // Ryhmät kortteina; pitkät ryhmät (esim. 20 tilaa) taitettuina yhteenvedoksi
     const groups = [
+      ["perus", "Raportin perustiedot", (n) => n + " puuttuu"],
       ["kohta", "Suunnitelma", (n) => n + " kesken"],
-      ["havainto", "Havainnot", (n) => n + " puutteellinen"],
+      ["havainto", "Kirjaukset", (n) => n + " puutteellinen"],
       ["tila", "Tilat", (n) => n + " tutkimatta"],
       ["seuranta", "Olosuhdeseuranta", (n) => n + " puutteellinen"],
       ["lampo", "Lämpökuvaus", () => "täydennettävää"],
@@ -146,7 +165,7 @@
     groups.forEach(([t, title, sel]) => {
       const items = list.filter((x) => x.tyyppi === t);
       if (!items.length) return;
-      const auki = items.length <= 3 && t !== "tila" || (t === "tila" && items.length <= 2);
+      const auki = t === "perus" || items.length <= 3 && t !== "tila" || (t === "tila" && items.length <= 2);
       body += '<details class="card vocab ct-ryhma"' + (auki ? " open" : "") + '><summary class="card-h"><h2>' + esc(title) + '</h2><span class="meta">' + esc(sel(items.length)) + "</span></summary><div class=\"card-b\">";
       if (t === "tila" && items.length > 1) body += '<button class="btn btn-sm btn-block" data-a="rajAll" style="margin-bottom:6px">Kaikki ' + items.length + " tilaa: ei kuulu tutkimukseen</button>" +
         '<button class="btn btn-sm btn-block" data-a="eipAll" style="margin-bottom:10px">Kaikki ' + items.length + " tilaa: ei pääsyä + yhteinen syy</button>";
@@ -159,6 +178,7 @@
           (needTulos ? '<button class="btn btn-sm" data-a="qtulos" data-v="poikkeama" data-id="' + x.id + '">Poikkeama</button><button class="btn btn-sm" data-a="qtulos" data-v="ok" data-id="' + x.id + '">Ei huomautettavaa</button>' : "") +
           '<button class="btn btn-sm btn-dark" data-a="do" data-t="' + t + '" data-id="' + x.id + '">' + esc(x.toimintoTeksti) + "</button>" +
           (t === "kohta" ? '<button class="btn btn-sm" data-a="pois" data-id="' + x.id + '">Jätä pois + syy</button>' : "") +
+          (t === "perus" ? '<button class="btn btn-sm" data-a="perusOhi" data-id="' + x.id + '">Ei tarvita</button>' : "") +
           (t === "tila" ? '<button class="btn btn-sm" data-a="raj" data-id="' + x.id + '">Ei kuulu tutkimukseen</button><button class="btn btn-sm" data-a="eip" data-id="' + x.id + '">Ei pääsyä + syy</button>' : "") +
           (t === "akk" ? '<button class="btn btn-sm btn-primary" data-a="akkLoput">Merkitse loput kunnossa</button>' : "") +
           "</div></div>";
@@ -169,11 +189,13 @@
     const root = document.getElementById("app");
     root.innerHTML = App.topbar({ title: "Viimeistele kohde", sub: "Tarkista ennen kuin lähdet", back: "#/k/" + k.id }) +
       '<main class="view">' +
-      '<div class="ct-tiles">' + tile(S.havainnot.length, "havaintoa", "ok") + tile(list.length, "täydennettävää", list.length ? "warn" : "ok") + tile(rajattu, "rajattu", "skip") + "</div>" +
+      '<div class="ct-tiles">' + tile(S.havainnot.length, S.havainnot.length === 1 ? "kirjaus" : "kirjausta", "ok") + tile(list.length, "täydennettävää", list.length ? "warn" : "ok") + tile(rajattu, "rajattu", "skip") + "</div>" +
       ((k.seuranta || []).filter((x) => x.nro && !x.loppu).length ? '<div class="alert info">' + icon("alert") + "<div><b>Seurannassa " + (k.seuranta || []).filter((x) => x.nro && !x.loppu).length +
         " mittalaitetta:</b> " + esc((k.seuranta || []).filter((x) => x.nro && !x.loppu).map((x) => Seuranta.tunnus(x)).join(", ")) + ". Muista noutaa laitteet ja merkitä Seuranta päättyi.</div></div>" : "") +
-      (!k.suunnitelma.length ? '<div class="alert info">' + icon("alert") + "<div>Tutkimussuunnitelmaa ei ole kirjattu, joten tarkistus kattaa vain tilat ja havainnot.</div></div>" : "") +
+      (!k.suunnitelma.length ? '<div class="alert info">' + icon("alert") + "<div>Tutkimussuunnitelmaa ei ole kirjattu, joten tarkistus kattaa vain tilat ja kirjaukset.</div></div>" : "") +
       (list.length ? body : '<div class="done-ok">' + icon("ok") + "Ei puutteita. Aineisto on valmis vietäväksi.</div>") +
+      (cnt.kirjauksia ? '<section class="card"><div class="card-b"><p style="margin:0 0 10px"><b>' + cnt.kirjauksia + (cnt.kirjauksia === 1 ? " tilassa" : " tilassa") + " on kirjauksia.</b> Raportissa tila näkyy tarkastettuna vain, jos merkitset sen. Kirjaus yhdestä kohdasta ei tarkoita, että koko tila on tutkittu.</p>" +
+        '<button class="btn btn-sm btn-block" data-a="tilatOk">' + icon("ok") + "Merkitse ne tarkastetuiksi kokonaan</button></div></section>" : "") +
       '<div style="margin-top:18px"><button class="btn btn-primary btn-block" data-a="' + (list.length ? "exportAnyway" : "export") + '">' + icon("download") + "Vie aineisto raportointiin</button>" +
       '<p class="hint" style="text-align:center">Kuvat, sanelut ja vahvistetut tiedot ZIP-pakettina raportointiin.' + (list.length ? " Avoimet kohdat (" + list.length + ") listataan pakettiin." : "") + "</p>" +
       '<a class="btn btn-block" href="#/k/' + k.id + '/word" style="margin-top:10px">' + icon("list") + "Word-raportti yrityksen pohjasta</a>" +
@@ -189,7 +211,8 @@
         await Model.saveHavainto(hv); App.render(); return;
       }
       if (a === "do") {
-        if (b.dataset.t === "kohta") App.kohtaActions(Model.kohta(id));
+        if (b.dataset.t === "perus") { const x = list.find((y) => y.tyyppi === "perus" && y.id === id); if (x) location.hash = x.href; }
+        else if (b.dataset.t === "kohta") App.kohtaActions(Model.kohta(id));
         else if (b.dataset.t === "tila") Plan.roomActions(Model.tila(id));
         else if (b.dataset.t === "kuntoarvio") location.hash = "#/k/" + k.id + "/kuntoarvio";
         else if (b.dataset.t === "akk") location.hash = "#/k/" + k.id + "/akk";
@@ -201,6 +224,13 @@
         const n = AKK.OSIOT.filter((d) => !AKK.kayty(d.id));
         n.forEach((d) => { AKK.tila(d.id).kayty = true; });
         await Model.saveKohde(); toast(n.length + (n.length === 1 ? " osio merkitty" : " osiota merkitty") + " kunnossa"); App.render();
+      } else if (a === "perusOhi") {
+        k.perusOhi = (k.perusOhi || []).concat(id);
+        await Model.saveKohde(); App.render();
+      } else if (a === "tilatOk") {
+        const tt = k.tilat.filter((t) => Model.tilaStatus(t) === "kirjauksia");
+        tt.forEach((t) => { t.merkinta = { tila: "tarkastettu", aika: Date.now() }; });
+        await Model.saveKohde(); toast(tt.length + (tt.length === 1 ? " tila merkitty" : " tilaa merkitty") + " tarkastetuksi"); App.render();
       } else if (a === "pois") {
         const syy = await promptSheet({ title: "Miksi kohta jätetään pois?", label: "Syy (näkyy raportissa rajauksena)", required: true, multiline: true });
         if (syy == null) return;
@@ -228,7 +258,7 @@
       } else if (a === "export") {
         await Export.run(false);
       } else if (a === "exportAnyway") {
-        if (!(await confirmSheet({ title: "Viedäänkö keskeneräisenä?", text: "Avoimet puutteet (" + list.length + ") listataan pakettiin, ja AI-työkalua ohjeistetaan käsittelemään ne rajauksina tai puuttuvina tietoina.", ok: "Vie keskeneräisenä" }))) return;
+        if (!(await confirmSheet({ title: "Viedäänkö keskeneräisenä?", text: "Avoimet kohdat (" + list.length + ") listataan pakettiin raportoinnissa täydennettäviksi tai rajauksiksi.", ok: "Vie keskeneräisenä" }))) return;
         await Export.run(true);
       }
     };
