@@ -27,7 +27,7 @@ async def main():
 
         # Kohdesivu
         jarj = await pg.evaluate("[...document.querySelectorAll('main > *')].map(e=>e.className.split(' ').filter(c=>/^(u-|card)/.test(c)).join('.')).filter(Boolean)")
-        check("järjestys: Uusi kirjaus, Seuraavaksi, Ennen lähtöä, pohjakuva", jarj[:4] == ["u-paa", "u-seur", "card.u-ennen", "card.u-pk"], jarj[:5])
+        check("järjestys: aloitusohje, Seuraavaksi, Ennen lähtöä, pohjakuva (K4: Uusi kirjaus alapalkissa)", jarj[:4] == ["u-seur", "card.u-ennen", "u-aloita", "card.u-pk"], jarj[:5])
         sub = await pg.inner_text(".tb-title .sub")
         check("raporttityyppi otsikon alla, ei pilleriä", "Tutkimusseloste" in sub and await pg.locator("[data-syncpill]").count() == 0 and await pg.locator(".rv-rivi").count() == 0, sub)
         check("ei tummaa Seuraavaksi-korttia, ei punaista nyt-merkkiä", await pg.locator(".next-card").count() == 0 and await pg.locator(".pl-m.nyt").count() == 0)

@@ -167,7 +167,7 @@ async def main():
         await pg.check('.sheet input[data-t="' + t2 + '"]')
         await pg.click('.sheet [data-v="1"]'); await pg.wait_for_timeout(900)
         r = await pg.evaluate("(a) => { const st = App.S.kohde.tilat.map(t => App.Model.tilaStatus(t)); return { raj: st.filter(x => x === 'rajattu').length, t129: App.Model.tilaStatus(App.Model.tila(a[0])), t2: App.Model.tilaStatus(App.Model.tila(a[1])), n: st.length }; }", [t129, t2])
-        check("rajaus: valitsematta jääneet tilat 'Ei kuulu tutkimukseen'", r["raj"] == r["n"] - 2 and r["t129"] == "tarkastettu" and r["t2"] == "ei_tutkittu", r)
+        check("rajaus: valitsematta jääneet tilat 'Ei kuulu tutkimukseen'", r["raj"] == r["n"] - 2 and r["t129"] == "kirjauksia" and r["t2"] == "ei_tutkittu", r)
         rivi = await pg.evaluate("document.querySelector('[data-act=rajaus]').textContent")   # rivi on taitetun osion sisällä
         check("kohdesivu: 2 / N tilaa tutkimuksessa", ("2 / %d tilaa tutkimuksessa" % tilat) in rivi, rivi)
         await pg.goto(U + "#/k/" + kid + "/lahto"); await pg.wait_for_timeout(1200)

@@ -36,14 +36,14 @@ async def main():
         await pg.click('[data-uk="luo"]'); await pg.wait_for_timeout(900)
         txt = await pg.inner_text("body")
         check("kohdesivu: raportti", "VSS-tarkastus" in txt)   # K3.7: otsikon alla
-        check("kohdesivu: pääpainike", await pg.locator(".u-paa").count() == 1)
+        check("kohdesivu: Uusi kirjaus alapalkissa (K4)", await pg.locator(".ka-kamera").count() == 1)
         check("kohdesivu: ei pohjakuvaa -kortti", "Ei pohjakuvaa" in txt)
         check("kalustokortti ennen 1. kirjausta", "Mukaan kentälle" in txt)
         await pg.screenshot(path=OUT + "/k33_04_kohde.png", full_page=True)
         om = await pg.evaluate("App.S.kohde.oletusMenetelma")
         check("oletusmenetelmä vss", om == "vss", om)
         # kamera: menetelmä raportista
-        await pg.click(".u-paa"); await pg.wait_for_timeout(1200)
+        await pg.click(".ka-kamera"); await pg.wait_for_timeout(1200)
         mn = await pg.evaluate("(document.querySelector('[data-mname]')||{}).textContent||''")
         check("kamera: VSS valmiina", "VSS" in mn or "Väestönsuoj" in mn, mn)
         check("ei pikavalintaa", await pg.locator(".pv-sheet, [data-pikavalinta]").count() == 0)

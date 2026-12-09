@@ -30,7 +30,7 @@ async def main():
       const id=await DB.putFile(App.S.kohde.id,blob,{kind:'kuva',havaintoId:h.id});h.kuvat=[id];await App.Model.saveHavainto(h);
       App.S.kohde.muistiinpanot=[{id:'m1',teksti:'Huollon mukaan IV-kone pysähtyy viikonloppuisin.',sijainti:null,luotu:Date.now(),muokattu:Date.now()}];await App.Model.saveKohde();}""")
     await pg.goto(U+"#/x"); await pg.goto(U+"#/k/"+kid); await pg.wait_for_timeout(900)
-    txt=await pg.inner_text("main")
+    txt=await pg.inner_text("body")   # K4: Uusi kirjaus on alapalkissa
     for s in ["Raportti","Uusi kirjaus","Tutkimussuunnitelma","Muistiinpanot","Pohjakuva","Viimeistele ja tee raportti","Lisää toimintoja"]:
       check("osio "+s, s in txt)
     check("alapalkki 3", await pg.locator(".kalapalkki .ka-btn").count()==3)
