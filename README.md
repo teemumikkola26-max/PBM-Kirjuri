@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K5.1
+## Tila: versio K5.2
 
 | Valmis | Kuvaus |
 |---|---|
@@ -77,6 +77,9 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Kaksi tutkijaa ilman pilveä (K5.1) | Oma nimi asetuksista tallentuu kirjauksen tekijäksi (`h.tekijaNimi`, `h.tekijaLyhenne`); raportointipaketissa `kirjaaja`, `kohde.kirjaajat`, `kohde.paketin_tekija` ja LUE_MINUT kohta 24 (pakettien yhdistäminen). **Tunnukset alkavat numerosta** (esim. 51 → RA51, RH51, MIK51) estää päällekkäiset tunnukset kahdessa puhelimessa |
 | Säädettävät toiminnot (K5.1) | Kirjausnumeron etuliite ja numeroiden määrä (H01/K001), seurantalaitteen etuliite (MIR), kameran alkutyyppi, näkyvät kuvatyypit (automaattinen / + valitut / vain valitut), Kirjoita/sanele-painikkeen toiminta ja pitoaika, kuvan koko 4096 px ja laatu 97 %, salama kuten viimeksi, zoomin vetoherkkyys, Kuultua- ja minne-rivin piilotus, ehdotukset ja Mittalaite?-ehdotus, selitysten ja opastuksen määrä, lukeman yksiköt ja oletus, näytetyyppien ja materiaalien pikavalinnat, sanelun kieli ja puhekomennot, puutteiksi laskettavat asiat, Purun järjestys, valmiiden näkyminen ja Kumoa-aika, Kuvat riittävät ja Ei näy kuvassa -painikkeet, pohjakuvan asentokysely, Sama tila -etäisyys, käsin lisätyn tilan osumasäde, saman nimen käsittely, paketin tiedostonimi ({kohde} {tutkimus} {pvm} {tutkija} {projektinro} {lyhenne}) ja Kuultua-muistiinpanot paketissa, tekstikoko, painikekoko, korostusväri, korkea kontrasti, animaatiot, ilmoitusten kesto |
 | Edistyneet asetukset (K5.1) | **Tekstien korvaukset** (`Purku = Viimeistele`, `~kirjaus = havainto` sanatasolla; tekstikenttiin ja tallennettuihin tietoihin ei kosketa), **piilotettavat näkymän osat** CSS-valitsimilla (virheellinen valitsin ohitetaan) ja **oma CSS** |
+| Kuvatyypin vaihto sarjoittain (K5.2) | Väärällä kuvatyypillä kuvattu sarja siirretään kerralla toiseen tyyppiin. Yleiskuvilla on sarjatunnus (`y.sarja`, kameran yksi Yleiskuva-jakso; vanhat kuvat: alle 3 min välein samassa tilassa, `Yleiskuvat.sarja(id)`). Kamerassa tyypin vaihdon jälkeen ilmoitus "Äsken n yleiskuvaa. Siirretäänkö havainnoksi?" tai "Kirjauksessa H05 n kuvaa. Siirretäänkö yleiskuviksi?" (Siirrä); yleiskuvan jälkeen "Yleiskuva n tässä sarjassa · Vaihda tyyppi"; kameran kirjausikkunassa ja kirjausnäkymässä "Vaihda kuvatyyppi" koko kirjaukselle (yleiskuva, havainto, lukema, näyte). Yleiskuvat-listassa napautus valitsee koko sarjan, kuvan ikkunassa "Siirrä koko sarja". Kuvat siirtyvät samana tiedostona; tila, ottoaika ja teksti säilyvät, näppäillyt lukemat säilyvät (`Yleiskuvat.muunna`, `yleiskuviksi`, `vaihdaKirjaus`). Yleiskuvatilassa sininen reunus ja YLEISKUVA-merkki (asetukset `kamera.ykKorostus`, `kamera.ykMuuta`) |
+| Kentät näkyvissä (K5.2) | Kenttätestin palaute: VOC-ilmanäytteen putken numero ym. jäivät piiloon. Asetus `kirjaus.kentat` = kaikki (oletus) / pakolliset / lisatiedot (K5.1). Näyteikkunassa näytetyypin kaikki kentät ja muistutus (aika-kenttiin Nyt), kameran kirjausikkunassa kaikki menetelmän kentät, kirjausnäkymässä menetelmän kenttäkortti pääsivulla (ei Kaikki tiedot -osiossa); puuttuvat pakolliset punaisella kortissa eikä toisteta puutelistassa. Muistettavat kentät (pumppu, kenttänolla) muistetaan tyypeittäin, näytteenottoaika lasketaan alku–loppu |
+| Lukemat kirjausnäkymässä (K5.2) | Kameran Lukema-kuvat arvoineen omassa kortissa (arvo, yksikkö, Ei näy / Palauta); ennen vain Purussa |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 

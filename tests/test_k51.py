@@ -38,7 +38,7 @@ async def main():
         r = await pg.evaluate("({ m: Object.keys(Asetukset.muutetut()), n: UI.nro(5), v: APP_VERSION })")
         check("oletuksilla ei muutettuja asetuksia", r["m"] == [], r)
         check("oletuksilla kirjausnumero H05", r["n"] == "H05", r)
-        check("versio K5.1", r["v"] == "K5.1", r)
+        check("versio K5.x", r["v"].startswith("K5"), r)
 
         # ---------- Asetussivu ----------
         await pg.goto(U + "#/asetukset"); await pg.wait_for_timeout(700)

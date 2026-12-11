@@ -4,7 +4,7 @@
      tekstintunnistuksen moottori ja kielidata ensimmäisellä käytöllä (oma, pysyvä välimuisti).
    - Pilvi (Microsoft Graph, SharePoint) ja kirjautuminen eivät kulje välimuistin kautta.
    Nosta CACHE-versiota aina, kun julkaiset muutoksia. */
-const CACHE = "kirjuri-v44";
+const CACHE = "kirjuri-v46";
 const LIBCACHE = "kirjuri-lib-3";      // nosta, kun lib/-tiedostot päivitetään
 const SHELL = [
   "./", "index.html", "css/app.css",
