@@ -1408,3 +1408,41 @@ html.as-liike *,html.as-liike *::before,html.as-liike *::after{transition:none!i
 /* Kameran painikkeiden piilotus asetuksista */
 html.as-ei-kuultua .cam-kuultua{display:none!important}
 html.as-ei-minne .k-minne{display:none!important}
+/* ---- K5.2 Yleiskuvan muuttaminen kirjaukseksi, näkyvät kentät ---- */
+.yk-muuta{display:flex;gap:8px;margin-top:6px}
+.yk-muuta .btn{flex:1}
+.yk-valitse{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.yk-item .yk-ok{display:none;position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:var(--accent,#1f6feb);color:#fff;font-weight:800;font-size:14px;line-height:24px;text-align:center}
+.yk-item[aria-pressed="true"]{outline:3px solid var(--accent,#1f6feb);outline-offset:-3px}
+.yk-item[aria-pressed="true"] .yk-ok{display:block}
+.yk-item[aria-pressed="false"] img{opacity:.75}
+.yk-valintatila{padding-bottom:150px}
+.actionbar.yk-palkki{flex-wrap:wrap;align-items:center}
+.yk-palkki .yk-pn{flex-basis:100%;font-size:13px;color:var(--muted,#5b6573)}
+.yk-palkki .yk-muuta{flex:3;margin:0}
+.yk-palkki>.btn{flex:0 0 auto}
+/* Yleiskuvatila näkyvästi erilainen kuin havainto */
+.k-ykmerkki{display:none}
+.cam.k5.yk-korostus.mode-yk .k-ykmerkki{display:block;position:absolute;left:50%;top:calc(env(safe-area-inset-top,0px) + 112px);transform:translateX(-50%);z-index:5;background:#1f6feb;color:#fff;font-weight:800;font-size:13px;letter-spacing:.08em;padding:5px 12px;border-radius:999px;pointer-events:none;box-shadow:0 2px 8px rgba(0,0,0,.35);white-space:nowrap}
+.k-ykmerkki small{font-weight:600;letter-spacing:0;opacity:.9;margin-left:6px}
+.cam.k5.yk-korostus.mode-yk .viewfinder::after{content:"";position:absolute;inset:0;border:4px solid #1f6feb;pointer-events:none;z-index:4}
+.cam.k5.yk-korostus.mode-yk .k-pilleri{background:#1f6feb;color:#fff}
+/* Kenttien lomake ikkunoissa (näyte, kirjaus) */
+.kk-kentat{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 10px;margin-top:6px}
+.kk-kentat input,.kk-kentat select,.kk-kentat textarea{width:100%;min-width:0;box-sizing:border-box}
+.kk-kentat .field>span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.kk-kentat .field.leveä>span{white-space:normal}
+.kk-kentat .field{margin:0}
+.kk-kentat .field.leveä,.kk-kentat .chipfield{grid-column:1/-1}
+.kk-kentat .field>span .req{color:var(--red,#c62828)}
+.kk-kentat .field.puuttuu input,.kk-kentat .field.puuttuu select,.kk-kentat .field.puuttuu textarea{border-color:var(--red,#c62828)}
+.kk-aika{display:flex;gap:6px;align-items:center;flex-wrap:nowrap}
+.kk-aika .chip{padding:6px 9px;min-height:0}
+.kk-aika input{flex:1;min-width:0}
+.kk-aika .chip{flex:0 0 auto}
+.kk-muistutus{margin:8px 0 0;font-size:13px;line-height:1.4;background:#fff8e1;border-radius:8px;padding:6px 9px}
+.lukemat-kortti .kk-lukema{margin-bottom:8px}
+.kk-kentat .kk-aika input{width:auto;flex:1 1 0;min-width:0;padding-left:6px;padding-right:2px}
+.kk-kentat .kk-aika{width:100%}
+.kuvatyyppi-rivi{margin:-4px 0 10px;font-size:13px}
+.k-kirjaus .kk-rivi{flex-wrap:wrap}

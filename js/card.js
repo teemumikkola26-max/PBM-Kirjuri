@@ -272,10 +272,18 @@
         '<div class="dict-prev" data-prev="aukko"></div></div>';
     }
 
+    /* K5.2: menetelmän kentät pääsivulla (asetus kirjaus.kentat). Silloin puuttuvat kentät näkyvät
+       punaisina kenttäkortissa, eikä niitä toisteta Raporttia varten vielä -listassa. */
+    const kentatTapa = () => (window.Asetukset && Asetukset.get("kirjaus.kentat")) || "kaikki";
+    const kentatEsilla = () => kentatTapa() !== "lisatiedot";
+    const nakyvatAukot = () => Check.havaintoAukot(h).filter((x) => !(kentatEsilla() && x.tyyppi === "kentta"));
+    const kenttaPuutteet = () => kentatEsilla() ? Check.havaintoAukot(h).filter((x) => x.tyyppi === "kentta").length : 0;
     function aukotHtml() {
-      const au = Check.havaintoAukot(h);
+      const au = nakyvatAukot(), kp = kenttaPuutteet();
+      const kpRivi = kp ? '<p class="hint" style="margin:8px 14px 12px;color:var(--red,#c62828)">Lisäksi ' + kp + (kp === 1 ? " pakollinen kenttä" : " pakollista kenttää") + " alla punaisella.</p>" : "";
       if (aukkoAuki === "__eka" || (aukkoAuki === null && !aukkoSuljettu)) aukkoAuki = au[0] ? au[0].key : null;   // K3.7: ensimmäinen puute auki valmiiksi
       const ohi = h.eiTiedossa || [];
+      if (!au.length && kp) return '<section class="card aukot"><div class="card-h"><h2>Raporttia varten vielä</h2><span class="meta" data-aukot-n>' + kp + "</span></div>" + kpRivi + "</section>";
       if (!au.length) {
         return '<section class="card aukot ok"><div class="card-b">' + icon("ok") + " <b>Raporttia varten kaikki tarvittava on kirjattu.</b>" +
           (ohi.length ? ' <button class="link" data-a="eitiedpalauta">Ei tiedossa: ' + ohi.length + " · palauta</button>" : "") + "</div></section>";
@@ -284,9 +292,22 @@
         au.map((x) => '<div class="aukko' + (aukkoAuki === x.key ? " auki" : "") + '">' +
           '<button class="row" data-a="aukko" data-k="' + esc(x.key) + '" aria-expanded="' + (aukkoAuki === x.key) + '"><span class="aukko-pallo' + (x.tyyppi === "kuvasta" ? " kuva" : "") + '"></span><div class="grow"><div class="t">' + esc(x.l.charAt(0).toUpperCase() + x.l.slice(1)) + "</div></div>" + icon("back", aukkoAuki === x.key ? "up" : "down") + "</button>" +
           (aukkoAuki === x.key ? aukkoEditori(x) : "") + "</div>").join("") +
-        (ohi.length ? '<p class="hint" style="margin:8px 14px 12px"><button class="link" data-a="eitiedpalauta">Ei tiedossa: ' + ohi.length + " · palauta</button></p>" : "") + "</section>";
+        (ohi.length ? '<p class="hint" style="margin:8px 14px 12px"><button class="link" data-a="eitiedpalauta">Ei tiedossa: ' + ohi.length + " · palauta</button></p>" : "") + kpRivi + "</section>";
     }
 
+    /* K5.2: kameran Lukema-kuvat ja niiden arvot (ennen vain Purussa) */
+    function lukematHtml() {
+      const l = h.lukemat || [];
+      if (!l.length) return "";
+      const yks = (window.Asetukset ? Asetukset.pari("lukema.yksikot").map((x) => x[1]) : []).filter(Boolean);
+      return '<section class="card lukemat-kortti"><div class="card-h"><h2>Lukemat</h2><span class="meta">' + l.filter((x) => x.arvo != null && x.arvo !== "").length + "/" + l.length + "</span></div><div class=\"card-b\">" +
+        l.map((x, i) => '<div class="kk-lukema"><img src="' + Model.url(x.kuva) + '" alt="">' +
+          (x.eiLuettavissa ? '<span class="hint grow">Ei näy kuvassa</span><button class="chip" data-a="lkpalauta" data-i="' + i + '">Palauta</button>'
+            : '<input inputmode="decimal" data-lki="' + i + '" placeholder="arvo" value="' + esc(x.arvo == null ? "" : String(x.arvo).replace(".", ",")) + '">' +
+              '<select data-lky="' + i + '"><option value=""></option>' + yks.concat(x.yks && !yks.includes(x.yks) ? [x.yks] : []).map((y) => "<option" + (y === x.yks ? " selected" : "") + ">" + esc(y) + "</option>").join("") + "</select>" +
+              (x.arvo == null || x.arvo === "" ? '<button class="chip" data-a="lkei" data-i="' + i + '">Ei näy</button>' : "")) + "</div>").join("") +
+        "</div></section>";
+    }
     function paint() {
       if (Auto.autoKohta(h) | Auto.autoTunnus(h)) save();
       const autoTag = (key) => h.auto && h.auto[key] === "sanelu" ? ' <span class="mp-tag">sanelusta</span>' : "";
@@ -295,10 +316,11 @@
         '<button class="thumb" data-a="view" data-i="' + i + '" aria-label="Kuva ' + (i + 1) + '"><img src="' + Model.url(fid) + '" alt=""></button>').join("");
       const audio = (h.aanitteet || []).map((fid) => '<audio controls preload="none" src="' + Model.url(fid) + '" style="width:100%;margin-top:6px"></audio>').join("");
       const filled = (f) => f.t === "table" ? M.rivit(h, f).length > 0 : h.kentat[f.k] != null && String(h.kentat[f.k]).trim() !== "";
-      const au = Check.havaintoAukot(h);
+      const au = nakyvatAukot();
       const avattu = (au.find((x) => x.key === aukkoAuki) || {}).f;
       const vis = M.kentat(h).filter((f) => f !== avattu);
-      const shownF = vis.filter((f) => m.lomake || filled(f) || f.req || f.t === "calc" || extraFields.has(f.k));
+      const shownF = vis.filter((f) => kentatTapa() === "kaikki" || m.lomake || filled(f) || f.req || f.t === "calc" || extraFields.has(f.k));
+      const puuttuu = (f) => kentatEsilla() && f.req && f.t !== "table" && !filled(f) && !(window.Kuvasta && Kuvasta.tila(h, f));
       const vihje = M.vihje(h);
       const hiddenF = vis.filter((f) => !shownF.includes(f));
       const okF = vis.filter((f) => f.okv && !filled(f));
@@ -309,7 +331,7 @@
               ? '<p class="hint" style="margin:0 0 10px">Kohteessa ei ole asuntoja, joten asuntoa ei kysytä. <button class="link" data-a="asuntoja" data-v="1">Kohteessa on asuntoja</button></p>'
               : (h.kentat.asunto ? "" : '<button class="chip" data-a="asuntoja" data-v="0" style="margin:0 0 10px">Ei asuntoja (esim. omakotitalo)</button>'))
             : "") +
-          '<div class="grid2">' + shownF.filter((f) => f.t !== "table").map((f) => fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && ["sanelu", "taito", "muisti"].includes(h.auto["k:" + f.k]) ? h.auto["k:" + f.k] : (f.k === "tunnus" && h.auto && h.auto.tunnus ? "juokseva" : false), false)).join("") + "</div>" +
+          '<div class="grid2">' + shownF.filter((f) => f.t !== "table").map((f) => fieldHtml(f, h.kentat[f.k] != null ? h.kentat[f.k] : "", h.auto && ["sanelu", "taito", "muisti"].includes(h.auto["k:" + f.k]) ? h.auto["k:" + f.k] : (f.k === "tunnus" && h.auto && h.auto.tunnus ? "juokseva" : false), puuttuu(f))).join("") + "</div>" +
           (vihje ? '<p class="hint vihje" style="margin:4px 0 10px"><b>Muista:</b> ' + esc(vihje) + "</p>" : "") +
           (h.menetelma === "paine" ? (() => {
             const t = Model.tila(h.sijainti && h.sijainti.tilaId), a = t ? Model.tilaNimi(t) : "kirjauksen tila", v = String(h.kentat.verrattuna || "").trim();
@@ -335,6 +357,8 @@
         // 1. Kuvat ja sijainti
         '<div class="thumbs" style="margin-bottom:10px">' + thumbs +
         '<a class="thumb-add" href="#/k/' + k.id + "/kuvaus/" + h.id + '" aria-label="Lisää kuvia">' + icon("cam") + "<span>" + (h.kuvat.length ? "Lisää" : "Ota kuva") + "</span></a></div>" +
+        (h.kuvat.length && window.Yleiskuvat && Yleiskuvat.kirjausIkkuna ? '<p class="kuvatyyppi-rivi"><button class="link" data-a="kuvatyyppi">Kuvatyyppi: ' +
+          esc({ hav: "havainto", nayte: "näyte", lukema: "lukema" }[Yleiskuvat.kirjauksenTyyppi(h)]) + " · vaihda koko kirjaus</button></p>" : "") +
         '<div class="sijainti-rivi">' + miniPohjaHtml() +
         '<button class="btn grow" data-a="loc" style="justify-content:flex-start">' + icon("pin") + "<span>" + esc(Model.sijaintiTeksti(h.sijainti) || "Valitse sijainti") +
         autoTag("tila") + "</span></button>" +
@@ -347,6 +371,8 @@
         '<div class="dict-prev" data-prev="sanelu"></div>' + audio + '<div data-poim>' + poimitutHtml() + "</div></div></section>" +
         // 3. Puuttuvat
         '<div data-aukot>' + aukotHtml() + "</div>" +
+        (kentatEsilla() && mit ? '<section class="card kentat-kortti"><div class="card-h"><h2>' + esc(m.nimi) + '</h2><span class="meta">Tiedot</span></div><div class="card-b mit-b">' + mit + "</div></section>" : "") +
+        lukematHtml() +
         mittaukset + aliHtml("linkit") +
         // Alustava tulkinta erillään havainnosta (K3.7: pääsivulla, avautuu napautuksella)
         (h.tulkinta || tulkintaAuki
@@ -365,7 +391,7 @@
         '<span class="label">Menetelmä</span>' +
         '<button class="btn btn-block" data-a="menetelma" style="justify-content:space-between;margin-bottom:12px"><span>' + esc(h.menetelma ? m.nimi : "Valitse menetelmä") + autoTag("menetelma") + "</span>" + icon("back", "down") + "</button>" +
         "</div>" +
-        (mit ? '<div class="card-b mit-b">' + mit + "</div>" : "") +
+        (mit && !kentatEsilla() ? '<div class="card-b mit-b">' + mit + "</div>" : "") +
         '<div class="card-b">' +
         (k.suunnitelma.length && aukkoAuki !== "kohta" ? '<label class="field"><span>Tutkimussuunnitelman kohta</span><select data-a="kohta">' + kohtaOptions() + "</select></label>" : "") +
         (window.AKK && AKK.aktiivinen() ? '<label class="field"><span>Kuntotarkastuksen osio' + autoTag("akkOsa") + '</span><select data-a="akkosa"><option value="">Ei liitetty</option>' +
@@ -603,7 +629,14 @@
     function refreshMissing() {
       if (!S.kohde || S.kohde.id !== h.kohdeId) return;            // näkymä jo vaihtunut
       const el = root.querySelector("[data-aukot-n]");
-      if (el) el.textContent = Check.havaintoAukot(h).length;
+      if (el) el.textContent = nakyvatAukot().length || kenttaPuutteet();
+      root.querySelectorAll(".kentat-kortti .field[class]").forEach((w) => {
+        const i = w.querySelector("[data-fk]"); if (!i) return;
+        const f = M.kentta(h, i.dataset.fk);
+        const nyt = !!(f && f.req && (h.kentat[f.k] == null || String(h.kentat[f.k]).trim() === ""));
+        w.classList.toggle("need", nyt);
+        const nh = w.querySelector(".need-hint"); if (nh) nh.classList.toggle("hidden", !nyt);
+      });
     }
     function paintAukot() {
       const el = root.querySelector("[data-aukot]");
@@ -688,6 +721,7 @@
     }
     root.oninput = (e) => {
       const t = e.target;
+      if (t.matches("[data-lki]")) { const x = h.lukemat[+t.dataset.lki]; if (x) { x.arvo = t.value.trim() ? t.value.trim().replace(",", ".") : null; save(); } return; }
       if (t.matches("textarea[data-t]")) { h[t.dataset.t] = t.value; save(); if (t.dataset.t === "sanelu") autoSoonCard(); }
       else if (t.matches("[data-tc]")) {
         const f = tableField(t.dataset.tf);
@@ -725,6 +759,7 @@
     };
     root.onchange = (e) => {
       const t = e.target;
+      if (t.matches("[data-lky]")) { const x = h.lukemat[+t.dataset.lky]; if (x) { x.yks = t.value || null; save(); } return; }
       if (t.matches('[data-a="kohta"]')) { h.suunnitelmaId = t.value || null; Auto.manual(h, "kohta"); save(); if (t.closest(".aukko-ed")) { aukkoAuki = null; paint(); } }
       else if (t.matches('[data-a="kaosa"]')) { h.kaOsa = t.value || null; Auto.manual(h, "kaOsa"); save(); if (t.closest(".aukko-ed")) { aukkoAuki = null; paint(); } }
       else if (t.matches('[data-a="alimuu"]') && t.value) { aliAloita(t.value); }
@@ -751,6 +786,16 @@
       const b = e.target.closest("[data-a]");
       if (!b || b.tagName === "SELECT" || b.type === "checkbox") return;
       const a = b.dataset.a;
+      if (a === "kuvatyyppi") {
+        if (save.flush) await save.flush();
+        Yleiskuvat.kirjausIkkuna(h, (r, tyyppi) => {
+          Yleiskuvat.muutettuToast(h, r && r.n != null ? r.n : h.kuvat.length, tyyppi);
+          if (tyyppi === "yk") { poistettu = true; location.hash = "#/k/" + k.id + "/yleiskuvat"; return; }
+          aukkoAuki = "__eka"; paint();
+        });
+        return;
+      }
+      if (a === "lkei" || a === "lkpalauta") { const x = (h.lukemat || [])[+b.dataset.i]; if (x) { x.eiLuettavissa = a === "lkei"; if (x.eiLuettavissa) x.arvo = null; save(); paint(); } return; }
       if (a === "asuntoja") {
         k.asuntoja = b.dataset.v === "1";
         if (!k.asuntoja) delete h.kentat.asunto;

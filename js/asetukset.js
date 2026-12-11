@@ -62,6 +62,8 @@
     { k: "kamera.ehdotukset", t: "bool", d: true, nimi: "Menetelmäehdotukset kuvan päällä", ohje: "Esim. ”RH-mittaus?” tai ”Lukema mittarista?”. Pois: ehdotuksia ei näytetä." },
     { k: "kamera.mittalaite", t: "bool", d: true, nimi: "”Mittalaite?”-ehdotus", ohje: "Kun kuva näyttää seurantalaitteelta." },
     { k: "kamera.vihjeet", t: "numero", d: 5, min: 0, max: 30, askel: 1, yks: "kertaa", nimi: "Kuvatyypin selitys", ohje: "Kuinka monta kertaa tyypin lyhyt selitys näytetään. 0 = ei koskaan." },
+    { k: "kamera.ykKorostus", t: "bool", d: true, nimi: "Yleiskuvatila korostettuna", ohje: "Sininen reunus ja YLEISKUVA-merkki, jotta yleiskuvaa ei ota vahingossa havainnon sijaan." },
+    { k: "kamera.ykMuuta", t: "bool", d: true, nimi: "”Muuta”-painike yleiskuvan jälkeen", ohje: "Ilmoitus jokaisen yleiskuvan jälkeen. Napautus muuttaa kuvan havainnoksi, näytteeksi tai lukemaksi." },
     { k: "kamera.opas", t: "bool", d: true, nimi: "Aloittelijan opastus", ohje: "Ensimmäisissä kirjauksissa kuvan päällä näkyvät ohjeet 1. Ota kuva, 2. Sanele …" },
 
     /* ---------------- Lukemat ja näytteet ---------------- */
@@ -94,6 +96,8 @@
     { k: "purku.jarjestys", t: "valinta", d: "kesken", nimi: "Kirjausten järjestys", o: [["kesken", "Keskeneräiset ensin, valmiit omassa osiossa"], ["aika", "Kaikki kirjausjärjestyksessä"]] },
     { k: "purku.valmiit", t: "valinta", d: "erillaan", nimi: "Valmiit kirjaukset", ohje: "Kun keskeneräiset ovat ensin.", o: [["erillaan", "Taitettuna omaan osioon"], ["auki", "Omassa osiossa, auki"], ["piilossa", "Piilossa (vain lukumäärä)"]] },
     { k: "purku.kumoa", t: "numero", d: 6, min: 2, max: 60, askel: 1, yks: "s", nimi: "Kumoa-painike näkyvissä", ohje: "Jakamisen ja yhdistämisen jälkeen." },
+    { k: "kirjaus.kentat", t: "valinta", d: "kaikki", nimi: "Menetelmän kentät kirjauksessa", ohje: "Koskee kirjausnäkymää, kameran kirjausikkunaa ja näyteikkunaa (esim. VOC-ilmanäytteen putken numero, ajat ja pumppu).",
+      o: [["kaikki", "Kaikki kentät näkyvissä"], ["pakolliset", "Pakolliset näkyvissä, muut lisättävissä"], ["lisatiedot", "Kaikki tiedot -osiossa (kuten K5.1)"]] },
     { k: "purku.riittaa", t: "bool", d: true, nimi: "”Kuvat riittävät” -painike", ohje: "Kuittaa, ettei kirjaus tarvitse kuvausta." },
     { k: "pohja.merkitse", t: "valinta", d: "mittaus", nimi: "Merkitse kohta pohjakuvaan Valmiin jälkeen", ohje: "Kysytään vain, kun kerroksella on pohjakuva eikä kohtaa ole vielä merkitty.",
       o: [["mittaus", "Mittauspisteet (RH, avaus, näyte, merkkiaine …)"], ["aina", "Jokainen kirjaus"], ["ei", "Ei kysytä"]] },
@@ -313,7 +317,7 @@
   function poistaProfiili(nimi) { const p = profiilit(); delete p[nimi]; tallennaProfiilit(p); }
 
   /* ---------------- Asetukset-sivu (#/asetukset) ---------------- */
-  const PERUS = ["tutkija.nimi", "tunnus.alku", "af.menetelma", "af.tila", "kamera.mic", "ulko.teksti"];
+  const PERUS = ["tutkija.nimi", "tunnus.alku", "af.menetelma", "af.tila", "kamera.mic", "kirjaus.kentat", "ulko.teksti"];
   const auki = new Set();
   let haku = "";
 
