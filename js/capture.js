@@ -79,41 +79,62 @@
     }
     if (!saved) ehdotaTila();
 
+    /* ---------- K5: kuvatyypit ----------
+       Kamera näyttää vain raporttityypin ja suunnitelman tarvitsemat tyypit; muut Muu-painikkeen takana.
+       Tyyppi kertoo, minne kuva menee (rivi kuvatyyppien alla). Lukema ja Näyte palaavat kuvan jälkeen Havaintoon. */
+    const TYYPIT = {
+      yk: { l: "Yleiskuva", ic: "image", c: "#9fb8e8", selite: "Tila tai julkisivu kokonaisuutena. Ei kuulu mihinkään kirjaukseen, menee raportin yleiskuviin." },
+      hav: { l: "Havainto", ic: "cam", c: "#ffffff", selite: "Kuva siitä, mitä tutkit: vaurio, rakenne, avaus. Liitetään nykyiseen kirjaukseen." },
+      lukema: { l: "Lukema", ic: "mittari", c: "#f2b84b", selite: "Kuvaa mittarin näyttö. Kirjuri kysyy lukeman heti tai myöhemmin." },
+      nayte: { l: "Näyte", ic: "nayte", c: "#7cc4a0", selite: "Kuvaa näytepussi tai näytteenottokohta. Saat näytenumeron, jonka kirjoitat pussiin." },
+      laite: { l: "Seuranta", ic: "pin", c: "#c9a7ef", selite: "Olosuhdeseurannan mittalaite sijoituspaikallaan. Menee olosuhdeseurantaan, ei kirjauksiin." },
+      piirustus: { l: "Piirustus", ic: "list", c: "#d9d4c7", selite: "Paperipiirustus tai muu asiakirja. Menee lähtötietoihin, ei kirjauksiin. Kuvaa suoraan ylhäältä." }
+    };
+    const JARJ = ["yk", "hav", "lukema", "nayte", "laite", "piirustus"];
+    const lomakeM = !arvioTila() && k.oletusMenetelma && M.menetelma(k.oletusMenetelma).lomake ? k.oletusMenetelma : null;
+    function tyypitNakyvissa() {
+      const r = k.raportti || "tutkimusseloste", suun = (k.suunnitelma || []).filter((p) => !p.pois).map((p) => p.menetelma);
+      const mitt = (id) => { const m = M.menetelma(id); return m && (m.kentat || []).some((f) => f.mittaus); };
+      const on = { yk: true, hav: true };
+      on.lukema = arvioTila() ? r === "asuntokauppa" : !["haittaaine", "kuntoarvio"].includes(r) || suun.some(mitt);
+      on.nayte = ["katselmus", "tutkimusseloste", "haittaaine"].includes(r) || suun.some((id) => id === "nayte") || (k.suunnitelma || []).some((p) => p.naytteet);
+      on.laite = suun.some((id) => M.menetelma(id).seuranta) || (k.seuranta || []).some((x) => !x.loppu);
+      (k.kuvatyypit || []).forEach((t) => { on[t] = true; });
+      if (on[mode] === undefined && TYYPIT[mode]) on[mode] = true;
+      return JARJ.filter((t) => on[t]);
+    }
+
     document.getElementById("app").innerHTML =
-      '<div class="cam">' +
-      '<div class="cam-top">' +
-      '<button class="cam-paluu" data-c="close" aria-label="Tallenna ja palaa kohteeseen">' + icon("back") + "<span>Kohde</span></button>" +
-      '<button class="loc-chip" data-c="loc">' + icon("pin") + '<span class="txt"><b data-loc></b><small data-locsub></small></span><span class="ch">Vaihda</span></button>' +
-      '<button class="cam-round hidden" data-c="valo" aria-label="Salama" aria-pressed="false">' + icon("flash") + "</button>" +
-      '<button class="cam-round" data-c="ohje" aria-label="Ohje">?</button>' +
-      "</div>" +
+      '<div class="cam k5">' +
       '<div class="viewfinder"><video autoplay playsinline muted></video><div class="flash"></div>' +
       '<div class="vf-msg" data-vfmsg>Käynnistetään kameraa…</div>' +
-      '<div class="vf-left"><div class="vf-count"><span data-count></span></div>' +
-      '<button class="vf-prev hidden" data-c="prev"></button></div><div class="vf-thumbs" data-thumbs></div>' +
-      // Menetelmä yhtenä merkkinä kuvan päällä: napautus avaa pikavalinnan
-      '<button class="vf-method meta-chip" data-c="more" aria-label="Vaihda menetelmä"><span data-mname></span>' + icon("back", "down") + "</button>" +
+      '<div class="vf-focus" data-focus></div>' +
+      '<div class="cam-top">' +
+      '<button class="cam-paluu" data-c="close" aria-label="Tallenna ja palaa kohteeseen">' + icon("back") + "</button>" +
+      '<button class="loc-chip" data-c="loc">' + icon("pin") + '<span class="txt"><b data-loc></b><small data-locsub></small></span></button>' +
+      '<button class="cam-kuultua" data-c="kuultua" aria-label="Kuultua: tilaajan kertoma">' + icon("puhe") + "<span>Kuultua</span></button>" +
+      "</div>" +
+      '<div class="cam-rivi2"><button class="k-pilleri" data-c="kirjaus"><span data-pill></span></button>' +
+      '<button class="vf-prev hidden" data-c="prev"></button>' +
+      '<button class="cam-round cam-valo" data-c="valo" aria-label="Valo" aria-pressed="false">' + icon("flash") + "</button></div>" +
       '<div class="dict-live hidden" data-live aria-live="polite"><div class="dl-h"><span class="rec"></span><span data-lst>Sanelu</span></div><div class="dl-t" data-prev></div></div>' +
-      "</div>" +
-      '<div class="cam-panel">' +
-      '<div class="cam-mode" role="tablist"><button role="tab" data-mode="hav">' + icon("cam") + 'Havainto</button><button role="tab" data-mode="yk">' + icon("image") + 'Yleiskuva</button><button role="tab" data-mode="laite">' + icon("pin") + "Mittalaite</button></div>" +
-      '<p class="yk-info hidden" data-ykinfo>Yleiskuva tallentuu heti kohteen yleiskuviin valitun tilan kanssa. Ei sanelua eikä havaintoa.</p>' +
-      '<p class="yk-info hidden" data-laiteinfo>Olosuhdeseuranta: kuvaa laite sijoituspaikallaan ja sanele tunnus, esim. ”loggeri 3, korkeus 1,1 m” tai ”paine-erologgeri 5, eteiseen nähden”. Valmis lisää mittalaitteen.</p>' +
-      '<textarea data-text rows="2" aria-label="Havainto" placeholder="Kirjoita havainto tai pidä mikrofonia pohjassa"></textarea>' +
+      '<div class="k-vihje" data-mhint></div>' +
       '<div class="cp-ehd hidden" data-ehd></div>' +
-      '<button class="cp-need hidden" data-c="need" data-need></button>' +
-      '<p class="cp-muista hidden" data-muista></p>' +
-      '<div class="cp-opas hidden" data-opas></div>' +
-      '<div class="cp-meta">' +
-      '<button class="card-link" data-c="card"><span data-cl>Täydennä tiedot</span>' + icon("back", "flip") + "</button></div>" +
+      '<div class="k-pino" data-thumbs></div>' +
+      '<div class="k-zoom" data-zoomw><div class="k-viivain" data-viivain></div><button class="vf-zoom" data-c="zoom" aria-label="Zoomaa: napauta tai vedä sivulle">1×</button></div>' +
+      // Vanhat kentät piilossa (tila, tarkistuslista ja menetelmä näkyvät kirjauksen ikkunassa)
+      '<div class="k-piilo" aria-hidden="true"><div class="vf-count"><span data-count></span></div><button class="vf-method meta-chip" data-c="more" tabindex="-1"><span data-mname></span></button>' +
+      '<p data-ykinfo></p><p data-laiteinfo></p><p class="cp-muista" data-muista></p><div data-opas></div><button class="cp-need" data-c="need" data-need tabindex="-1"></button>' +
+      '<button class="card-link" data-c="card" tabindex="-1"><span data-cl></span></button><textarea data-text tabindex="-1"></textarea><button data-c="valmis" tabindex="-1"></button></div>' +
       "</div>" +
-      '<div class="cam-bottom">' +
-      // K3.3: kolme painiketta – Sanele, Ota kuva, Valmis. Valmis tallentaa ja vie kohteeseen; Seuraava on ilmoituksessa
-      // ja puhekomentona (”seuraava”).
-      '<button class="cam-side mic" data-mic aria-label="Sanele"><span class="c" data-micic>' + icon("mic") + '</span><span data-miclbl>Sanele</span></button>' +
-      '<span class="cam-shot"><button class="shutter" data-c="shot" aria-label="Ota kuva"><span></span></button><span class="cam-shot-l">Ota kuva</span></span>' +
-      '<button class="cam-side cam-valmis" data-c="valmis" aria-label="Valmis: tallenna ja palaa kohteeseen"><span class="c">' + icon("check") + '</span><span data-vlbl>Valmis</span></button>' +
-      "</div></div>";
+      '<div class="cam-bottom k5-ala">' +
+      '<div class="k-tyypit" role="tablist" data-tyypit></div>' +
+      '<div class="k-minne" data-minne></div>' +
+      '<div class="k-napit">' +
+      '<button class="cam-side mic" data-mic aria-label="Kirjoita tai sanele: napauta kirjoittaaksesi, pidä pohjassa sanellaksesi"><span class="c" data-micic>' + icon("mic") + '</span><span data-miclbl>Kirjoita / sanele</span></button>' +
+      '<button class="shutter" data-c="shot" aria-label="Ota kuva"><span></span></button>' +
+      '<button class="cam-side k-uusi" data-c="uusi"><span class="c" data-uusiic>' + icon("plus") + '</span><span data-uusil>Uusi kirjaus</span></button>' +
+      "</div></div></div>";
 
     const root = document.querySelector(".cam");
     const video = root.querySelector("video");
@@ -297,20 +318,81 @@
       }
       paintEhd();
       paintReq();
+      paintPill(); paintMinne();
+    }
+    /* K5: kirjauksen pilleri (vasen yläkulma): numero, kuvat, puutteet. Napautus avaa kirjauksen ikkunan. */
+    const nimiK = () => (arvioTila() ? "Havainto" : "Kirjaus");
+    function puutteetNyt() { return window.Check && Check.purkuPuutteet ? Check.purkuPuutteet(h) : []; }
+    function paintPill() {
+      const el = $("[data-pill]"); if (!el) return;
+      const pill = $(".k-pilleri");
+      if (["yk", "laite", "piirustus"].includes(mode)) {
+        const n = mode === "yk" ? (k.yleiskuvat || []).length : mode === "laite" ? (k.seuranta || []).length : KaLahto.siirra(k).length;
+        el.innerHTML = esc(TYYPIT[mode].l === "Seuranta" ? "Olosuhdeseuranta" : TYYPIT[mode].l === "Piirustus" ? "Piirustukset" : "Yleiskuvat") + " · <b>" + n + "</b>";
+        pill.classList.remove("valmis", "puuttuu"); pill.disabled = true; return;
+      }
+      pill.disabled = false;
+      if (lomakeM === "vss" && h.menetelma === "vss") {
+        const rivit = M.kentat(h).filter((f) => f.okv), tehty = rivit.filter((f) => h.kentat[f.k]).length;
+        el.innerHTML = "VSS-tarkastus · <b>" + tehty + "/" + rivit.length + "</b> riviä · <span class=\"k-tayd\">Lista ›</span>";
+        pill.classList.toggle("valmis", tehty === rivit.length); return;
+      }
+      const sis = hasContent(), pu = sis ? puutteetNyt() : [];
+      const m = h.menetelma && h.menetelma !== "aisti" && !arvioTila() ? M.menetelma(h.menetelma).lyhyt || M.menetelma(h.menetelma).nimi : "";
+      el.innerHTML = (h.nro && sis ? nimiK() + " <b>" + nro(h) + "</b>" : (arvioTila() ? "Uusi havainto" : "Uusi kirjaus")) + (m ? " · " + esc(m) : "") + " · " + h.kuvat.length + (h.kuvat.length === 1 ? " kuva" : " kuvaa") +
+        (!sis ? "" : h.valmis && !pu.length ? ' · <span class="k-tayd">✓ valmis</span>' : ' · <span class="k-tayd">Täydennä ›</span>');
+      pill.classList.toggle("valmis", !!(sis && h.valmis && !pu.length));
+    }
+    function paintMinne() {
+      const el = $("[data-minne]"); if (!el) return;
+      const t = h.sijainti.tilaId && Model.tila(h.sijainti.tilaId), tila = t ? Model.tilaNimi(t) : "tila valitsematta";
+      const kn = h.nro ? nro(h) : "";
+      const riviF = q.rivi && h.menetelma && M.kentat(h).find((f) => f.k === q.rivi);
+      const txt = {
+        yk: "Menee <b>yleiskuviin</b> · " + esc(tila),
+        hav: riviF ? "Menee riviin <b>" + esc(riviF.l) + "</b>" : "Menee " + (hasContent() && kn ? (arvioTila() ? "havaintoon" : "kirjaukseen") + " <b>" + esc(kn) + "</b>" : (arvioTila() ? "<b>uuteen havaintoon</b>" : "<b>uuteen kirjaukseen</b>")) + " · " + esc(tila),
+        lukema: "Lukema " + (arvioTila() ? "havaintoon" : "kirjaukseen") + " <b>" + esc(kn) + "</b> · kysytään arvo",
+        nayte: "Näyte " + (h.kuvat.length || (h.sanelu || "").trim() ? "kirjaukseen <b>" + esc(kn) + "</b>" : "<b>omaksi kirjaukseksi</b>") + " · saat näytenumeron",
+        laite: "Menee <b>olosuhdeseurantaan</b> · " + esc(tila),
+        piirustus: "Menee <b>lähtötietoihin</b> · ei kirjaukseen"
+      }[mode] || "";
+      el.innerHTML = txt;
+      root.style.setProperty("--kc", (TYYPIT[mode] || TYYPIT.hav).c);
+    }
+    function paintTyypit() {
+      const el = $("[data-tyypit]"); if (!el) return;
+      const nak = tyypitNakyvissa(), piilo = JARJ.filter((t) => !nak.includes(t));
+      el.innerHTML = nak.map((t) => '<button role="tab" data-tyyppi="' + t + '" aria-selected="' + (t === mode) + '">' + icon(TYYPIT[t].ic) + esc(TYYPIT[t].l) + "</button>").join("") +
+        (piilo.length ? '<button data-c="muut" class="k-muu">' + icon("plus") + "Muu</button>" : '<button data-c="muut" class="k-muu">' + icon("plus") + "Muu</button>");
+      const sel = el.querySelector('[aria-selected="true"]'); if (sel && sel.scrollIntoView) try { sel.scrollIntoView({ inline: "center", block: "nearest" }); } catch (e) { /* ohita */ }
+      // Oikean alakulman painike: lomakeraportissa tarkastuslista, kuntoarviossa uusi havainto
+      const vss = lomakeM === "vss";
+      $("[data-uusil]").textContent = vss ? "Tarkastuslista" : arvioTila() ? "Uusi havainto" : "Uusi kirjaus";
+      $("[data-uusiic]").innerHTML = icon(vss ? "list" : "plus");
+    }
+    let vihjeAjastin = null;
+    function naytaTyyppiVihje(t) {
+      let n = 0; try { n = +localStorage.getItem("ks.k5.vihje." + t) || 0; localStorage.setItem("ks.k5.vihje." + t, String(n + 1)); } catch (e) { /* ohita */ }
+      if (n >= 5) return;   // selitys näytetään viidesti tyyppiä kohden
+      const el = $("[data-mhint]"); if (!el) return;
+      el.innerHTML = "<b>" + esc(TYYPIT[t].l === "Seuranta" ? "Seurantalaite" : TYYPIT[t].l === "Piirustus" ? "Piirustus tai asiakirja" : TYYPIT[t].l) + "</b>" + esc(TYYPIT[t].selite);
+      el.classList.add("on"); clearTimeout(vihjeAjastin); vihjeAjastin = setTimeout(() => el.classList.remove("on"), 3200);
     }
     async function paintThumbs() {
       if (mode === "yk") return paintYk();
-      const last = h.kuvat.slice(-3);
+      const last = h.kuvat.slice(-1);
       await Model.ensureUrls(last);
-      $("[data-thumbs]").innerHTML = last.map((id) => '<img src="' + Model.url(id) + '" alt="">').join("");
+      $("[data-thumbs]").innerHTML = (last.length ? '<button class="k-th" data-c="kirjaus" aria-label="Kirjauksen kuvat"><img src="' + Model.url(last[0]) + '" alt=""><span class="k-badge">' + h.kuvat.length + "</span></button>" : "") +
+        '<button class="k-galleria" data-c="galleria" aria-label="Lisää kuvia puhelimen galleriasta">' + icon("image") + "</button>";
       paintStatus();
     }
-    function paintAll() { ta.value = h.sanelu || ""; paintLoc(); paintMethods(); paintTulos(); paintThumbs(); paintMode(); }
+    function paintAll() { ta.value = h.sanelu || ""; paintLoc(); paintMethods(); paintTulos(); paintThumbs(); paintMode(); paintTyypit(); }
     /* Tila: Havainto / Yleiskuva */
     function paintMode() {
       const yk = mode === "yk";
       root.classList.toggle("mode-yk", yk);
-      root.querySelectorAll("[data-mode]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.mode === mode)));
+      root.querySelectorAll("[data-tyyppi]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tyyppi === mode)));
+      ["lukema", "nayte", "piirustus"].forEach((t) => root.classList.toggle("mode-" + t, mode === t));
       $("[data-ykinfo]").classList.toggle("hidden", !yk);
       $("[data-laiteinfo]").classList.toggle("hidden", mode !== "laite");
       root.classList.toggle("mode-laite", mode === "laite");
@@ -318,20 +400,27 @@
     }
     async function paintYk() {
       const l = (S.kohde.yleiskuvat || []);
-      const last = l.slice(-3).map((y) => y.kuva);
+      const last = l.slice(-1).map((y) => y.kuva);
       await Model.ensureUrls(last);
-      $("[data-thumbs]").innerHTML = last.map((id) => '<img src="' + Model.url(id) + '" alt="">').join("");
+      $("[data-thumbs]").innerHTML = (last.length ? '<a class="k-th" href="#/k/' + k.id + '/yleiskuvat" aria-label="Yleiskuvat"><img src="' + Model.url(last[0]) + '" alt=""><span class="k-badge">' + l.length + "</span></a>" : "") +
+        '<button class="k-galleria" data-c="galleria" aria-label="Lisää yleiskuvia galleriasta">' + icon("image") + "</button>";
       $("[data-count]").textContent = "Yleiskuvat · " + l.length;
+      paintPill(); paintMinne();
       $("[data-c=prev]").classList.add("hidden");
     }
     function paintThumbs0() { if (mode !== "yk") paintThumbs(); }
-    async function setMode(m) {
+    // Piirustus- ja seurantatilassa kirjauksen kuvia ei näytetä pinossa
+    const kirjausTila = () => ["hav", "lukema", "nayte"].includes(mode);
+    async function setMode(m, hiljaa) {
       if (m === mode) return;
-      if (m === "yk") { await flush(); if (saved) { prevId = h.id; h = newObservation({ menetelma: h.menetelma, kaOsa: h.kaOsa, akkOsa: h.akkOsa, kaCarry: true, tilaId: h.sijainti.tilaId, kerrosId: h.sijainti.kerrosId }); saved = false; syncUrl(); } }
+      // Yleiskuva ja seurantalaite eivät kuulu kirjaukseen: kesken oleva kirjaus tallennetaan ja seuraava alkaa tyhjänä
+      if (m === "yk" || m === "laite") { await flush(); if (saved) { prevId = h.id; h = newObservation({ menetelma: m === "laite" ? null : h.menetelma, eiMenetelmaa: m === "laite", kaOsa: h.kaOsa, akkOsa: h.akkOsa, kaCarry: true, tilaId: h.sijainti.tilaId, kerrosId: h.sijainti.kerrosId }); saved = false; syncUrl(); } }
+      if (mode === "laite" && !saved) h.menetelma = h.menetelma || (Auto.paalla("menetelma") ? "aisti" : null);
       mode = m;
       ehdotaTila();
       try { history.replaceState(null, "", "#/k/" + k.id + "/kuvaus" + (saved ? "/" + h.id : "") + (mode === "yk" ? "?yk=1" : mode === "laite" ? "?laite=1" : "")); } catch (e) { /* ei historiaa */ }
       paintAll(); paintStatus();
+      if (!hiljaa) naytaTyyppiVihje(m);
     }
 
     /* ---------- Tallennus ---------- */
@@ -359,8 +448,14 @@
 
     /* ---------- Sanelu (pidä pohjassa) ---------- */
     const live = $("[data-live]");
+    /* K5: sanelu menee joko kirjauksen kuvaukseen (oma) tai Kuultua-palkkiin (tilaajan kertoma) */
+    let sanelunKohde = "oma", palkki = null;   // palkki = { tyyppi, el, ta, close }
     const dict = new Dictation({
       onCommit: (text) => {
+        if (sanelunKohde === "kuult") {
+          if (palkki && palkki.tyyppi === "kuult") { palkki.ta.value = DictButton.appendText(palkki.ta.value, text); }
+          return;
+        }
         const kom = Komennot.tulkitse(text);
         if (kom.kumoa) { kumoaKuva(); return; }
         if (kom.yleiskuva) { setMode("yk"); return; }
@@ -373,6 +468,7 @@
           }
           ta.value = DictButton.appendText(ta.value, kom.teksti);
           h.sanelu = ta.value;
+          if (palkki && palkki.tyyppi === "oma") palkki.ta.value = ta.value;
           persist();
           autoP = runAuto();
         }
@@ -381,15 +477,16 @@
         else if (kom.toiminto && /^menetelma:/.test(kom.toiminto)) { selectMethod(kom.toiminto.slice(10)); }
         if (kom.seuraava) autoP.then(() => next());
       },
-      onPreview: (t) => { $("[data-prev]").textContent = t || "Puhu nyt…"; },
+      onPreview: (t) => { $("[data-prev]").textContent = t || "Puhu nyt…"; if (palkki) { const pv = palkki.el.querySelector("[data-pv]"); if (pv) pv.textContent = t || "Puhu nyt…"; } },
       onState: (st, msg) => {
         paintOpas();
         const on = st === "listening" || st === "recording";
-        live.classList.toggle("hidden", !on);
+        live.classList.toggle("hidden", !on || !!palkki);
+        if (palkki) { const pv = palkki.el.querySelector("[data-pv]"), mb = palkki.el.querySelector("[data-pmic]"); if (pv) pv.classList.toggle("hidden", !on); if (mb) mb.classList.toggle("rec", on); }
         $("[data-lst]").textContent = st === "recording" ? "Äänitetään" : dict.locked ? "Sanelu (napauta mikrofonia lopettaaksesi)" : "Sanelu: vapauta kun valmis";
         if (on) $("[data-prev]").textContent = msg || "Puhu nyt…";
         if ((st === "error" || st === "empty") && msg) toast(msg, 4000);
-        micBtn.paint();
+        paintMic();
       },
       onAudio: async (blob) => {
         const id = await DB.putFile(k.id, blob, { kind: "aanite", havaintoId: h.id });
@@ -398,27 +495,93 @@
         toast("Äänite tallennettu havaintoon");
       }
     });
-    const micBtn = DictButton.bind($("[data-mic]"), dict, {
-      labelEl: $("[data-miclbl]"), idle: "Sanele",
-      onChange: (st) => {
-        $("[data-micic]").innerHTML = st === "idle" ? icon("mic") : icon("stop");
-        $("[data-mic]").classList.toggle("mic-on", st !== "idle");
-        if (st !== "idle") $("[data-lst]").textContent = st === "locked" ? "Sanelu lukittu: napauta mikrofonia lopettaaksesi" : "Sanelu: vapauta kun valmis";
+    function paintMic() {
+      const on = dict.active && !palkki;
+      $("[data-micic]").innerHTML = on ? icon("stop") : icon("mic");
+      $("[data-mic]").classList.toggle("mic-on", on);
+      $("[data-miclbl]").textContent = on ? "Vapauta: valmis" : "Kirjoita / sanele";
+    }
+    /* Vasen alakulma: napautus avaa kirjoituspalkin (näppäimistö), pohjassa pito sanelee heti palkkiin */
+    (function () {
+      const b = $("[data-mic]"); let ajastin = null, pito = false, pid = null;
+      b.addEventListener("contextmenu", (e) => e.preventDefault());
+      b.addEventListener("pointerdown", (e) => {
+        if (e.button > 0) return; e.preventDefault(); pito = false; pid = e.pointerId;
+        try { b.setPointerCapture(pid); } catch (err) { /* ohita */ }
+        ajastin = setTimeout(() => { pito = true; DictButton.buzz(15); avaaPalkki("oma", true); }, 380);
+      });
+      const vapaa = (e) => {
+        if (pid === null || (e && e.pointerId !== pid)) return; pid = null;
+        clearTimeout(ajastin);
+        // Pito = radiopuhelin: vapautus lopettaa sanelun, tallentaa ja sulkee palkin, jotta kuvaamista voi jatkaa heti
+        if (pito) { if (dict.active) dict.stop(); pito = false; if (palkki) palkki.close("pito"); return; }
+        avaaPalkki("oma", false);
+      };
+      b.addEventListener("pointerup", vapaa); b.addEventListener("pointercancel", () => { clearTimeout(ajastin); pid = null; });
+      b.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); avaaPalkki("oma", false); } });
+    })();
+    /* Kirjoitus- ja sanelupalkki alareunassa. Napautus kuvaan (taustaan) sulkee ja tallentaa: mitään ei menetetä. */
+    function avaaPalkki(tyyppi, saneleHeti) {
+      if (palkki) return;
+      const kuult = tyyppi === "kuult";
+      const t = h.sijainti.tilaId && Model.tila(h.sijainti.tilaId);
+      sanelunKohde = tyyppi;
+      const ref = UI.sheet('<div class="k-palkki">' +
+        '<div class="kp-otsikko"><span>' + (kuult ? "Tallentuu " + (t ? "tilaan " + esc(Model.tilaNimi(t)) : "kohteeseen") : "Kuvaus " + (arvioTila() ? "havaintoon " : "kirjaukseen ") + esc(h.nro ? nro(h) : "") + (t ? " · " + esc(Model.tilaNimi(t)) : "")) + "</span>" +
+        (kuult ? '<span class="kp-tag">TILAAJA KERTOI</span>' : "") + "</div>" +
+        '<div class="kp-rivi"><textarea data-pta rows="3" placeholder="' + (kuult ? "Mitä tilaaja kertoi…" : "Kirjoita havainto…") + '"></textarea>' +
+        '<div class="kp-napit"><button class="kp-mic" data-pmic aria-label="Sanele">' + icon("mic") + '</button><button class="kp-ok" data-pok aria-label="Tallenna">' + icon("ok") + "</button></div></div>" +
+        '<div class="kp-esikatselu hidden" data-pv></div>' +
+        '<p class="kp-ohje">Kirjoita tai paina mikrofonia ja puhu. Napautus kuvaan sulkee ja tallentaa.</p></div>',
+        (el, close) => {
+          const pta = el.querySelector("[data-pta]");
+          palkki = { tyyppi, el, ta: pta, close };
+          pta.value = kuult ? "" : ta.value; palkki.alku = pta.value.trim();
+          pta.addEventListener("input", () => { if (!kuult) { ta.value = pta.value; h.sanelu = pta.value; persist(); autoSoon(); } });
+          pta.addEventListener("pointerdown", () => { if (dict.active) dict.stop(); });
+          const mb = el.querySelector("[data-pmic]");
+          mb.addEventListener("click", () => { if (dict.active) dict.stop(); else { dict.start(); dict.locked = true; } });
+          el.querySelector("[data-pok]").addEventListener("click", () => close("ok"));
+          if (saneleHeti) { dict.start(); } else setTimeout(() => pta.focus(), 60);
+        }, { onClose: () => suljePalkki() });
+      ref.el.parentNode.classList.add("k-palkki-bg");
+      paintMic();
+    }
+    async function suljePalkki() {
+      if (!palkki) return;
+      const p0 = palkki;
+      if (dict.active) dict.stop();
+      for (let i = 0; i < 30 && dict.rec; i++) await new Promise((r) => setTimeout(r, 50));
+      const teksti = p0.ta.value.trim();
+      palkki = null; sanelunKohde = "oma"; paintMic();
+      if (p0.tyyppi === "kuult") {
+        if (!teksti) return;
+        const n = { id: DB.uid("m_"), teksti, lahde: "tilaaja", sijainti: { kerrosId: h.sijainti.kerrosId || null, tilaId: h.sijainti.tilaId || null }, luotu: Date.now(), muokattu: Date.now() };
+        k.muistiinpanot = (k.muistiinpanot || []).concat(n);
+        await Model.saveKohde();
+        toast("Tallennettu: tilaaja kertoi", 2200);
+        return;
       }
-    });
+      ta.value = p0.ta.value; h.sanelu = ta.value;
+      if (hasContent()) { autoSoon.cancel(); await saveNow(); autoP = runAuto(); }
+      paintStatus();
+      if (teksti && teksti !== p0.alku) toast("Kuvaus tallennettu " + (arvioTila() ? "havaintoon " : "kirjaukseen ") + (h.nro ? nro(h) : ""), 2000);
+    }
 
     /* ---------- Kuvat ---------- */
-    async function addPhoto(blob) {
-      const id = await DB.putFile(k.id, blob, { kind: "kuva", havaintoId: h.id });
+    async function addPhoto(blob, lahde) {
+      const id = await DB.putFile(k.id, blob, Object.assign({ kind: "kuva", havaintoId: h.id }, lahde ? { lahde } : {}));
       const kohdeH = h;
       h.kuvat.push(id);
+      if (q.rivi && h.menetelma && M.kentat(h).some((f) => f.k === q.rivi)) { h.riviKuvat = h.riviKuvat || {}; (h.riviKuvat[q.rivi] = h.riviKuvat[q.rivi] || []).push(id); }
       hyvaksyEhdotus();
       await saveNow();
       paintThumbs();
       roomFromPhoto(h, blob);
       nayttoVihje(kohdeH, blob);
       kuvaVihje(kohdeH, blob, id);
-      toast("Kuva " + h.kuvat.length + " tallennettu", 2500, { label: "Kumoa", fn: () => kumoaKuva(id, kohdeH) });
+      if (lahde !== "lukema" && lahde !== "nayte" && lahde !== "laite") toast("Kuva " + h.kuvat.length + " tallennettu", 2500, { label: "Kumoa", fn: () => kumoaKuva(id, kohdeH) });
+      return id;
     }
     /* K3.8: jos menetelmää ei vielä tiedetä, kuvasta etsitään mittarin näyttö taustalla. Löydetyt lukemat ovat
        menetelmävihje (RH- ja lämpötilanäyttö: RH-mittaus tai sisäilma), joka näkyy kysymyksenä. Ei verkkoa. */
@@ -596,21 +759,391 @@
       await Yleiskuvat.lisaa(blob, h.sijainti);
       paintYk();
     }
+    /* ---------- K5: kuvatyyppien ikkunat ---------- */
+    // Ikkunan sulkeminen poistaa sen historiamerkinnän viiveellä: osoitteen vaihto vasta sen jälkeen (muuten näkymä piirtyy uudelleen)
+    const suljettu = () => new Promise((r) => setTimeout(r, 80));
+    async function addPiirustus(blob) {
+      const n = await KaLahto.tallennaKuvina([new File([blob], "", { type: blob.type || "image/jpeg" })]);
+      toast("Piirustus tallennettu lähtötietoihin (" + KaLahto.siirra(k).filter((x) => x.tapa === "kuva").length + ")", 2400);
+      paintPill();
+      return n;
+    }
+    const YKS = [["RH %", "% RH"], ["°C", "°C"], ["Puu %", "paino-%"], ["Pa", "Pa"], ["Digit", "digit"], ["Muu", ""]];
+    // Pelkkä yksikkö riittää menetelmäksi, kun kirjauksen menetelmä on vielä oletus (aistinvarainen)
+    const YKS_MENETELMA = { "Pa": ["paine", "paine"], "paino-%": ["puukosteus", "arvo"], "digit": ["pintakosteus", "arvo"] };
+    function lukemaKentat() {
+      const kuvassa = (f) => window.Kuvasta && Kuvasta.tila(h, f) === "kuva";
+      return h.menetelma && !Auto.oletusMenetelma(h) ? M.kentat(h).filter((f) => f.t === "num" && f.mittaus && !kuvassa(f)) : [];
+    }
+    function lukemaIkkuna(kuvaId) {
+      const kentat = lukemaKentat();
+      let vaihto = 0; try { vaihto = +localStorage.getItem("ks.k5.yks") || 0; } catch (e) { /* ohita */ }
+      let valinta = kentat.length ? "k:" + (kentat.find((f) => h.kentat[f.k] == null || h.kentat[f.k] === "") || kentat[0]).k : "y:" + vaihto, arvo = "";
+      const nykyinen = () => (h.lukemat || []).filter((l) => l.kuva === kuvaId).slice(-1)[0];
+      Model.ensureUrls([kuvaId]);
+      const ref = UI.sheet('<div class="k-lukema"><div class="kl-ots"><img src="' + Model.url(kuvaId) + '" alt=""><div><h3>Lukema kuvasta</h3><p class="hint">Näppäile nyt tai jätä myöhemmäksi. Kuva säilyy, ja lukeman voi lukea siitä Purussa.</p></div></div>' +
+        '<div class="chips" data-yks></div><div class="kl-arvo" data-arvo></div><div class="kl-pad" data-pad></div>' +
+        '<div class="row-btns"><button class="btn" data-l="myoh">Myöhemmin</button><button class="btn" data-l="toinen">+ Toinen arvo</button><button class="btn btn-primary" data-l="ok">Tallenna</button></div></div>',
+        (el, close) => {
+          const yk = () => { if (valinta[0] === "k") { const f = kentat.find((x) => "k:" + x.k === valinta); return { l: f.l, u: f.u || "", f }; } const y = YKS[+valinta.slice(2)] || YKS[0]; return { l: y[0], u: y[1] }; };
+          const piirra = () => {
+            el.querySelector("[data-yks]").innerHTML = (kentat.length ? kentat.map((f) => ["k:" + f.k, f.l + (f.u ? " · " + f.u : "")]) : YKS.map((y, i) => ["y:" + i, y[0]]))
+              .map(([v, l]) => '<button class="chip" data-v="' + esc(v) + '" aria-pressed="' + (v === valinta) + '">' + esc(l) + "</button>").join("");
+            el.querySelector("[data-arvo]").innerHTML = esc(arvo || "–") + " <small>" + esc(yk().u) + "</small>";
+          };
+          el.querySelector("[data-pad]").innerHTML = ["7", "8", "9", "⌫", "4", "5", "6", "−", "1", "2", "3", ",", "0"].map((x) => '<button data-p="' + x + '"' + (x === "0" ? ' class="w2"' : "") + ">" + x + "</button>").join("") + '<button class="w2 ok" data-p="ok" aria-label="Tallenna">✓</button>';
+          const tallenna = () => {
+            const l = nykyinen(); if (!l) return;
+            if (!arvo) return;
+            const y = yk(), v = arvo.replace("−", "-").replace(",", ".");
+            l.arvo = v; l.yks = y.u || null;
+            if (y.f) { l.kentta = y.f.k; if (h.kentat[y.f.k] == null || h.kentat[y.f.k] === "") { h.kentat[y.f.k] = v; Auto.manual(h, "k:" + y.f.k); } }
+            else {
+              try { localStorage.setItem("ks.k5.yks", valinta.slice(2)); } catch (e) { /* ohita */ }
+              const mm = YKS_MENETELMA[y.u];
+              if (mm && (!h.menetelma || Auto.oletusMenetelma(h)) && M.MENETELMAT.some((x) => x.id === mm[0] && !x.piilotettu)) {
+                selectMethod(mm[0], true);
+                const f = M.kentat(h).find((x) => x.k === mm[1]) || M.kentat(h).find((x) => x.t === "num" && (x.kentat ? false : true) && (h.kentat[x.k] == null || h.kentat[x.k] === ""));
+                if (f && (h.kentat[f.k] == null || h.kentat[f.k] === "")) { h.kentat[f.k] = v; l.kentta = f.k; Auto.manual(h, "k:" + f.k); }
+                else if (mm[0] === "pintakosteus" && h.kentat.vertailu == null) { h.kentat.vertailu = v; l.kentta = "vertailu"; }
+              }
+            }
+            M.laske(h);
+          };
+          el.addEventListener("click", (e) => {
+            const c = e.target.closest("[data-v]"); if (c) { valinta = c.dataset.v; piirra(); return; }
+            const pb = e.target.closest("[data-p]");
+            if (pb) { const x = pb.dataset.p; if (x === "ok") { tallenna(); close("ok"); return; } if (x === "⌫") arvo = arvo.slice(0, -1); else if (x === "−") arvo = arvo.startsWith("−") ? arvo.slice(1) : "−" + arvo; else if (arvo.length < 7 && !(x === "," && arvo.includes(","))) arvo += x; piirra(); return; }
+            const lb = e.target.closest("[data-l]"); if (!lb) return;
+            if (lb.dataset.l === "ok") { tallenna(); close("ok"); }
+            else if (lb.dataset.l === "myoh") close("myoh");
+            else if (lb.dataset.l === "toinen") {
+              if (!arvo) return; tallenna();
+              h.lukemat.push({ kuva: kuvaId, arvo: null, yks: null, aika: Date.now() });
+              arvo = ""; const i = kentat.findIndex((f) => "k:" + f.k === valinta);
+              valinta = kentat.length ? "k:" + kentat[Math.min(kentat.length - 1, i + 1)].k : valinta[0] === "y" && valinta === "y:0" ? "y:1" : valinta;
+              piirra(); toast("Tallennettu, näppäile toinen arvo", 1600);
+            }
+          });
+          piirra();
+        }, { onClose: async (v) => {
+          // Toinen arvo jäi tyhjäksi: tyhjä rivi pois, jos kuvalla on jo arvo
+          const sama = (h.lukemat || []).filter((l) => l.kuva === kuvaId);
+          if (sama.length > 1) h.lukemat = h.lukemat.filter((l) => l.kuva !== kuvaId || l.arvo != null);
+          await saveNow();
+          await suljettu();
+          const l = nykyinen();
+          toast(l && l.arvo != null ? "Lukema " + l.arvo.replace(".", ",") + (l.yks ? " " + l.yks : "") + " tallennettu" : "Lukema jäi täydennettäväksi", 2200);
+          setMode("hav", true); paintStatus();
+        } });
+      return ref;
+    }
+    const NAYTETYYPIT = ["Mikrobi, materiaali", "VOC, materiaali", "Asbesti, materiaali", "PAH, materiaali"];
+    const MATERIAALIT = ["Mineraalivilla", "Puu", "Lastulevy", "Täyte / hiekka", "Muovimatto", "Tasoite"];
+    async function addNayte(blob) {
+      let c;
+      if (!hasContent()) {
+        selectMethod("nayte", true); c = h;
+        await addPhoto(blob, "nayte");
+      } else {
+        await saveNow();
+        c = Model.newHavainto(k, { menetelma: "nayte" });
+        c.emo = h.id; c.sijainti = JSON.parse(JSON.stringify(h.sijainti));
+        if (h.kaOsa) c.kaOsa = h.kaOsa;
+        if (h.menetelma === "avaus" && h.kentat.tunnus) c.kentat.avaus = h.kentat.tunnus;
+        const id = await DB.putFile(k.id, blob, { kind: "kuva", havaintoId: c.id, lahde: "nayte" });
+        c.kuvat = [id];
+        applyMemory(c);
+      }
+      if (!c.kentat.tyyppi) { c.kentat.tyyppi = k.viimeisinNayte || "Mikrobi, materiaali"; Auto.manual(c, "k:tyyppi"); }
+      if (c.kentat.tunnus && !(c.auto && c.auto.tunnus)) { /* tutkijan oma numero säilyy */ } else { c.kentat.tunnus = ""; c.auto = Object.assign({}, c.auto, { tunnus: true }); }
+      Auto.autoTunnus(c);
+      await Model.saveHavainto(c);
+      paintThumbs();
+      nayteIkkuna(c);
+    }
+    function nayteIkkuna(c) {
+      UI.sheet('<div class="k-nayte"><p class="hint" style="text-align:center;margin:0">Kirjoita pussiin</p><div class="kn-nro" data-nro></div>' +
+        '<p class="hint" style="text-align:center;margin:0 0 6px" data-kn-paikka></p>' +
+        '<span class="label">Näytetyyppi</span><div class="chips" data-tyyppi></div>' +
+        '<div data-matbox><span class="label" style="margin-top:12px;display:block">Materiaali</span><div class="chips" data-mat></div>' +
+        '<input type="text" data-matin placeholder="Muu materiaali" style="margin-top:8px;width:100%"></div>' +
+        '<div class="row-btns" style="margin-top:14px"><button class="btn btn-primary" data-close>Valmis</button></div></div>',
+        (el) => {
+          const tyypit = NAYTETYYPIT.includes(c.kentat.tyyppi) ? NAYTETYYPIT : NAYTETYYPIT.concat(c.kentat.tyyppi ? [c.kentat.tyyppi] : []);
+          const kaikki = ((M.kentat(c).find((f) => f.k === "tyyppi") || {}).o || []).filter((o) => !tyypit.includes(o));
+          const piirra = () => {
+            el.querySelector("[data-nro]").textContent = c.kentat.tunnus || "–";
+            const t = Model.tila(c.sijainti.tilaId);
+            el.querySelector("[data-kn-paikka]").textContent = (c.emo ? "Osa kirjausta " + nro(Model.havainto(c.emo) || {}) + " · " : "") + (t ? Model.tilaNimi(t) : "");
+            el.querySelector("[data-tyyppi]").innerHTML = tyypit.map((o) => '<button class="chip" data-t="' + esc(o) + '" aria-pressed="' + (o === c.kentat.tyyppi) + '">' + esc(o.replace(", materiaali", "")) + "</button>").join("") +
+              (kaikki.length ? '<select data-tmuu class="chip-select"><option value="">Muu…</option>' + kaikki.map((o) => "<option>" + esc(o) + "</option>").join("") + "</select>" : "");
+            const matF = M.kentat(c).find((f) => f.k === "materiaali");
+            el.querySelector("[data-matbox]").classList.toggle("hidden", !matF);
+            el.querySelector("[data-mat]").innerHTML = MATERIAALIT.map((o) => '<button class="chip" data-m="' + esc(o) + '" aria-pressed="' + (o === c.kentat.materiaali) + '">' + esc(o) + "</button>").join("");
+          };
+          const tyyppi = async (v) => { c.kentat.tyyppi = v; Auto.manual(c, "k:tyyppi"); k.viimeisinNayte = v; if (c.auto && c.auto.tunnus) Auto.autoTunnus(c); await Model.saveHavainto(c); Model.saveKohde(); piirra(); };
+          el.addEventListener("click", async (e) => {
+            const t = e.target.closest("[data-t]"); if (t) { await tyyppi(t.dataset.t); return; }
+            const m = e.target.closest("[data-m]"); if (m) { c.kentat.materiaali = m.dataset.m; Auto.manual(c, "k:materiaali"); el.querySelector("[data-matin]").value = ""; await Model.saveHavainto(c); piirra(); }
+          });
+          el.addEventListener("change", (e) => { if (e.target.matches("[data-tmuu]") && e.target.value) tyyppi(e.target.value); });
+          el.querySelector("[data-matin]").addEventListener("input", (e) => { c.kentat.materiaali = e.target.value; Auto.manual(c, "k:materiaali"); Model.saveHavainto(c); });
+          piirra();
+        }, { onClose: async () => { await suljettu(); await Model.saveHavainto(c); toast("Näyte " + (c.kentat.tunnus || "") + " kirjattu" + (c.emo ? " kirjaukseen " + nro(Model.havainto(c.emo) || {}) : ""), 2400); setMode("hav", true); paintStatus(); } });
+    }
+    // "Mittalaite?"-ehdotus: juuri otettu kuva on seurantalaite. Kuva irrotetaan kirjauksesta (tai koko kirjaus muuttuu laitteeksi,
+    // jos siinä ei ole muuta) ja numero kysytään. Sen jälkeen jatketaan havaintojen kuvaamista.
+    async function mittalaiteKuvasta() {
+      await flush();
+      const kuva = h.kuvat[h.kuvat.length - 1];
+      if (!kuva) { setMode("laite"); return; }
+      if (h.kuvat.length > 1 || (h.sanelu || "").trim()) {
+        h.kuvat = h.kuvat.slice(0, -1); h.lukemat = (h.lukemat || []).filter((l) => l.kuva !== kuva);
+        await Model.saveHavainto(h); prevId = h.id;
+        h = newObservation({ eiMenetelmaa: true, tilaId: h.sijainti.tilaId, kerrosId: h.sijainti.kerrosId }); h.kuvat = [kuva]; saved = false;
+        await saveNow();
+        try { const rec = await DB.get("tiedostot", kuva); if (rec) { rec.havaintoId = h.id; await DB.put("tiedostot", rec); } } catch (e) { /* ohita */ }
+      }
+      mode = "laite"; paintAll(); paintStatus();
+      laiteIkkuna(kuva, "hav");
+    }
+    function laiteIkkuna(kuvaId, palaa) {
+      const muut = (k.seuranta || []);
+      const omat = k.tilat.filter((t) => t.kerrosId === h.sijainti.kerrosId && t.id !== h.sijainti.tilaId).slice(0, 8);
+      const tila = { nro: "", suure: "olosuhteet", verr: null };
+      Model.ensureUrls([kuvaId]);
+      UI.sheet('<div class="k-laite"><div class="kl-ots"><img src="' + Model.url(kuvaId) + '" alt=""><div><h3>Seurantalaite</h3><p class="hint">Laitteen oma numero, esim. 12 → MIR12.</p></div></div>' +
+        '<div class="mir-in" style="margin:8px 0"><b>MIR</b><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-nro placeholder="nro" autocomplete="off"></div><p class="hint" data-viesti style="margin:0 0 8px"></p>' +
+        '<span class="label">Mittaa</span><div class="chips" data-suure><button class="chip" data-s="olosuhteet" aria-pressed="true">Olosuhteet (T, RH, CO₂)</button><button class="chip" data-s="paine" aria-pressed="false">Paine-ero</button></div>' +
+        '<div data-verrbox class="hidden"><span class="label" style="margin-top:12px;display:block">Paine-ero verrattuna</span><div class="chips" data-verr>' +
+        '<button class="chip" data-r="ulko">Ulkoilma</button>' + omat.map((t) => '<button class="chip" data-r="' + t.id + '">' + esc(Model.tilaNimi(t)) + "</button>").join("") + "</div></div>" +
+        '<div class="row-btns" style="margin-top:14px"><button class="btn btn-primary" data-close>Valmis</button></div></div>',
+        (el) => {
+          const inp = el.querySelector("[data-nro]");
+          setTimeout(() => inp.focus(), 80);
+          inp.addEventListener("input", () => {
+            const v = inp.value.replace(/\D/g, ""); inp.value = v; tila.nro = v;
+            const varattu = v && muut.some((x) => x.nro === +v && !x.loppu);
+            el.querySelector("[data-viesti]").textContent = varattu ? "MIR" + v + " on jo kirjattu. Tarkista numero." : "";
+          });
+          el.addEventListener("click", (e) => {
+            const sb = e.target.closest("[data-s]");
+            if (sb) { tila.suure = sb.dataset.s; el.querySelectorAll("[data-s]").forEach((x) => x.setAttribute("aria-pressed", String(x === sb))); el.querySelector("[data-verrbox]").classList.toggle("hidden", tila.suure !== "paine"); return; }
+            const rb = e.target.closest("[data-r]");
+            if (rb) { tila.verr = rb.dataset.r; el.querySelectorAll("[data-r]").forEach((x) => x.setAttribute("aria-pressed", String(x === rb))); }
+          });
+        }, { onClose: async () => {
+          await suljettu(); await saveNow();
+          const x = await Seuranta.kirjauksesta(h);
+          x.nro = tila.nro && !muut.some((y) => y !== x && y.nro === +tila.nro && !y.loppu) ? +tila.nro : x.nro || null;
+          x.suure = tila.suure; if (tila.suure === "paine" && tila.verr) x.verrattuna = tila.verr; else delete x.verrattuna;
+          await Model.saveKohde();
+          if (window.Kuvatunnistus) Kuvatunnistus.opiKirjauksesta(Object.assign({}, h, { kuvat: x.kuvat }), "seuranta");
+          toast((Seuranta.tunnus(x) || "Mittalaite") + " lisätty olosuhdeseurantaan", 2400);
+          h = newObservation({ eiMenetelmaa: palaa !== "hav", tilaId: x.sijainti.tilaId, kerrosId: x.sijainti.kerrosId }); saved = false; syncUrl();
+          if (palaa) { mode = "laite"; await setMode(palaa, true); } else paintAll();
+        } });
+    }
+    /* Kirjauksen ikkuna: kuvat, menetelmä, lukemat, pakolliset tiedot ja kuvaus. Sama sisältö kuin Purussa. */
+    async function kirjausIkkuna() {
+      if (["yk", "laite", "piirustus"].includes(mode)) return;
+      if (lomakeM === "vss" && h.menetelma === "vss") { finish(true); return; }
+      if (!hasContent()) { toast("Ota ensin kuva tai kirjoita kuvaus", 2200); return; }
+      await pendingShots; await saveNow(); try { await autoP; } catch (e) { /* ohita */ }
+      await Model.ensureUrls(h.kuvat);
+      const ref = UI.sheet('<div class="k-kirjaus" data-kk></div>', (el, close) => {
+        const kuvassa = (f) => window.Kuvasta && Kuvasta.tila(h, f) === "kuva";
+        const piirra = () => {
+          const pu = puutteetNyt();
+          const m = h.menetelma ? M.menetelma(h.menetelma) : null;
+          let ehd = (Auto.ehdotus(h) || []).map((x) => x.id);
+          if (window.MethodPicker) MethodPicker.ehdotukset(h.menetelma, h.id).forEach((x) => ehd.push(x.id));
+          (h.lukemat || []).forEach((l) => { const mm = YKS_MENETELMA[l.yks]; if (mm) ehd.unshift(mm[0]); if (l.yks === "% RH") ehd.unshift("rh", "hetkkost", "sisailma"); });
+          ehd = [h.menetelma].concat(ehd, ["aisti", "avaus"]).filter((x, i, a) => x && a.indexOf(x) === i && M.MENETELMAT.some((y) => y.id === x && !y.piilotettu)).slice(0, 6);
+          const kentat = M.kentat(h).filter((f) => f.req && ["num", "text", "select"].includes(f.t) && !kuvassa(f) && !f.okv).slice(0, 6);
+          const lukemat = (h.lukemat || []);
+          el.querySelector("[data-kk]").innerHTML =
+            '<div class="kk-ots"><h3>' + nimiK() + " " + esc(h.nro ? nro(h) : "") + '</h3><span class="kk-tila' + (pu.length ? "" : " ok") + '">' + (pu.length ? "Puuttuu: " + esc(pu.join(", ")) : "Valmis") + "</span></div>" +
+            '<p class="hint" style="margin:0 0 6px">' + esc(Model.sijaintiTeksti(h.sijainti) || "Tila valitsematta") + " · " + h.kuvat.length + (h.kuvat.length === 1 ? " kuva" : " kuvaa") + "</p>" +
+            '<div class="kk-kuvat">' + h.kuvat.map((id) => { const l = lukemat.find((x) => x.kuva === id); return '<span class="kk-kuva"><img src="' + Model.url(id) + '" alt="">' + (l ? '<span class="kk-tg' + (l.arvo != null ? "" : " puuttuu") + '">' + esc(l.arvo != null ? String(l.arvo).replace(".", ",") + (l.yks ? " " + l.yks : "") : "lukema?") + "</span>" : "") + "</span>"; }).join("") + "</div>" +
+            (arvioTila() ? "" : '<span class="label">Menetelmä</span><div class="chips">' + ehd.map((id) => '<button class="chip" data-men="' + id + '" aria-pressed="' + (id === h.menetelma && !Auto.oletusMenetelma(h)) + '">' + esc(M.menetelma(id).nimi) + "</button>").join("") +
+              '<button class="chip chip-muu" data-k5="muumen">Muu…</button></div>') +
+            (lukemat.some((l) => l.arvo == null) ? '<span class="label" style="margin-top:12px;display:block">Lukemat</span>' + lukemat.map((l, i) => l.arvo != null ? "" :
+              '<div class="kk-lukema"><img src="' + Model.url(l.kuva) + '" alt=""><span class="kk-puuttuu">Puuttuu</span><input inputmode="decimal" data-li="' + i + '" placeholder="arvo"><select data-ly="' + i + '">' +
+              YKS.filter((y) => y[1]).map((y) => "<option" + (y[1] === (l.yks || "") ? " selected" : "") + ' value="' + esc(y[1]) + '">' + esc(y[1]) + "</option>").join("") + '</select><button class="chip" data-eil="' + i + '">Ei näy</button></div>').join("") : "") +
+            (kentat.length ? '<span class="label" style="margin-top:12px;display:block">' + esc(m ? m.nimi : "Tiedot") + '</span><div class="grid2">' + kentat.map((f) => '<label class="field"><span>' + esc(f.l) + (f.u ? " (" + esc(f.u) + ")" : "") + "</span>" +
+              (f.t === "select" ? '<select data-kf="' + f.k + '"><option value=""></option>' + (f.o || []).map((o) => "<option" + (o === h.kentat[f.k] ? " selected" : "") + ">" + esc(o) + "</option>").join("") + "</select>"
+                : '<input data-kf="' + f.k + '" ' + (f.t === "num" ? 'inputmode="decimal"' : 'type="text"') + ' value="' + esc(h.kentat[f.k] == null ? "" : h.kentat[f.k]) + '">') + "</label>").join("") + "</div>" : "") +
+            '<span class="label" style="margin-top:12px;display:block">Kuvaus</span><textarea data-kuvaus rows="3" placeholder="Kirjoita tai sanele">' + esc(h.sanelu || "") + "</textarea>" +
+            '<div class="kk-rivi"><button class="btn btn-sm" data-k5="sanele">' + icon("mic") + "Sanele</button>" +
+            (!(h.sanelu || "").trim() ? '<button class="btn btn-sm" data-k5="riittaa" aria-pressed="' + !!h.kuvaRiittaa + '">' + (h.kuvaRiittaa ? "✓ Kuvat riittävät" : "Kuvat riittävät") + "</button>" : "") +
+            '<button class="btn btn-sm" data-k5="kaikki">Kaikki tiedot ›</button></div>' +
+            '<div class="row-btns" style="margin-top:12px"><button class="btn" data-k5="jatka">Jatka kuvaamista</button><button class="btn ' + (pu.length ? "btn-dark" : "btn-ok") + '" data-k5="valmis">' + (pu.length ? "Tallenna · uusi" : "Valmis · uusi") + " " + (arvioTila() ? "havainto" : "kirjaus") + "</button></div>";
+        };
+        el.addEventListener("click", async (e) => {
+          const mb = e.target.closest("[data-men]"); if (mb) { selectMethod(mb.dataset.men, true); await saveNow(); piirra(); return; }
+          const eb = e.target.closest("[data-eil]"); if (eb) { const l = h.lukemat[+eb.dataset.eil]; l.eiLuettavissa = true; l.arvo = null; await saveNow(); piirra(); return; }
+          const b = e.target.closest("[data-k5]"); if (!b) return;
+          const a = b.dataset.k5;
+          if (a === "jatka") close();
+          else if (a === "kaikki") { close("kaikki"); await suljettu(); finish(true); }
+          else if (a === "sanele") { close(); avaaPalkki("oma", true); }
+          else if (a === "riittaa") { h.kuvaRiittaa = !h.kuvaRiittaa; await saveNow(); piirra(); }
+          else if (a === "muumen") { close(); await suljettu(); pikavalinta(false, true); }
+          else if (a === "valmis") { if (!puutteetNyt().length) h.valmis = Date.now(); close("uusi"); await suljettu(); uusiKirjaus(); }
+        });
+        el.addEventListener("input", (e) => {
+          const t = e.target;
+          if (t.matches("[data-kuvaus]")) { ta.value = t.value; h.sanelu = t.value; persist(); autoSoon(); }
+          else if (t.matches("[data-kf]")) { h.kentat[t.dataset.kf] = t.value; Auto.manual(h, "k:" + t.dataset.kf); M.laske(h); persist(); }
+          else if (t.matches("[data-li]")) { const l = h.lukemat[+t.dataset.li]; l.arvo = t.value.trim() ? t.value.trim().replace(",", ".") : null; l.yks = el.querySelector('[data-ly="' + t.dataset.li + '"]').value || null; persist(); }
+        });
+        el.addEventListener("change", (e) => {
+          const t = e.target;
+          if (t.matches("select[data-kf]")) { h.kentat[t.dataset.kf] = t.value; Auto.manual(h, "k:" + t.dataset.kf); M.laske(h); persist(); }
+          else if (t.matches("[data-ly]")) { const l = h.lukemat[+t.dataset.ly]; l.yks = t.value || null; persist(); }
+          else if (t.matches("[data-li]")) piirra();
+        });
+        piirra();
+      }, { onClose: () => { persist.flush && persist.flush(); paintStatus(); } });
+      ref.el.classList.add("k-kirjaus-arkki");
+    }
+    function muutIkkuna() {
+      const nak = tyypitNakyvissa(), piilo = JARJ.filter((t) => !nak.includes(t));
+      UI.sheet("<h3>Muut kuvatyypit</h3>" +
+        '<p class="hint" style="margin:-4px 0 10px">Näitä ei yleensä tarvita tässä raporttityypissä. Valittu tyyppi jää näkyviin tämän kohteen ajaksi.</p>' +
+        '<div class="k-muut">' + piilo.map((t) => '<button data-mt="' + t + '">' + icon(TYYPIT[t].ic) + "<span><b>" + esc(t === "laite" ? "Seurantalaite" : t === "piirustus" ? "Piirustus tai asiakirja" : TYYPIT[t].l) + "</b><small>" + esc(TYYPIT[t].selite) + "</small></span></button>").join("") +
+        '<button data-mg="1">' + icon("image") + "<span><b>Galleriasta</b><small>Kuvia puhelimen kuvagalleriasta " + (mode === "yk" ? "yleiskuviin" : "tähän kirjaukseen") + ".</small></span></button>" +
+        '<button data-mo="1">' + icon("info") + "<span><b>Ohje</b><small>Näin kamera toimii.</small></span></button></div>",
+        (el, close) => {
+          el.addEventListener("click", async (e) => {
+            const b = e.target.closest("button"); if (!b) return;
+            close(); await suljettu();
+            if (b.dataset.mt) { k.kuvatyypit = Array.from(new Set((k.kuvatyypit || []).concat(b.dataset.mt))); await Model.saveKohde(); setMode(b.dataset.mt); paintTyypit(); }
+            else if (b.dataset.mg) galleriasta();
+            else if (b.dataset.mo) naytaOhje(true);
+          });
+        });
+    }
+    async function galleriasta() {
+      const files = await UI.pickFile(mode === "piirustus" ? "image/*,application/pdf" : "image/*", true);
+      if (!files.length) return;
+      if (mode === "piirustus") { await KaLahto.tallennaKuvina(files); toast(files.length + " tiedostoa lähtötietoihin"); paintPill(); return; }
+      for (const f of files) {
+        const blob = await Camera.shrink(f);
+        if (mode === "yk") await addYleiskuva(blob); else await addPhoto(blob, "galleria");
+      }
+      if (files.length > 1) toast(files.length + " kuvaa lisätty galleriasta");
+    }
+    /* Uusi kirjaus: tallennus, tarvittaessa kohta pohjakuvaan (asetus), ja seuraava kirjaus samaan tilaan */
+    async function uusiKirjaus() {
+      if (!hasContent()) { toast("Kirjauksessa ei ole vielä kuvia", 2000); return; }
+      await flush();
+      if (kysyMerkinta(h)) {
+        await new Promise((res) => {
+          let tehty = false;
+          Plan.locationSheet(h.sijainti, async (sij) => { tehty = true; h.sijainti = sij; Auto.manual(h, "tila"); await Model.saveHavainto(h); res(); },
+            { title: "Merkitse kohta pohjakuvaan", hint: "Napauta kirjauksen " + nro(h) + " kohtaa", noPart: true, paikannus: false, onClose: () => { if (!tehty) res(); } });
+        });
+      }
+      next();
+    }
+    /* K5: zoom vetämällä (viivain) – napautus vaihtaa 1× → 2× → 4× */
+    let zoomVeto = false;
+    function kytkeZoomVeto() {
+      const b = $("[data-c=zoom]"), w = $("[data-zoomw]"), viiv = $("[data-viivain]");
+      let x0 = null, z0 = 1, liikkui = false, odottava = null, kesken = false, pid = null;
+      const PX = 70;
+      const aseta = (z) => { odottava = z; if (kesken) return; kesken = true; requestAnimationFrame(async () => { const zz = odottava; odottava = null; naytaZoom(await Camera.zoom(zz)); piirraViivain(); kesken = false; if (odottava != null) aseta(odottava); }); };
+      function piirraViivain() {
+        const r = Camera.zoomRajat(), nyt = Camera.zoomNyt(), W = 260; let html = '<span class="kv-k"></span>';
+        for (let z = Math.ceil(r.min * 5) / 5; z <= r.max + 0.001; z += 0.2) {
+          const x = W / 2 + (z - nyt) * PX; if (x < -4 || x > W + 4) continue;
+          const iso = Math.abs(z - Math.round(z)) < 0.01;
+          html += '<span class="kv-t' + (iso ? " iso" : "") + '" style="left:' + x.toFixed(1) + 'px"></span>' + (iso ? '<span class="kv-l" style="left:' + x.toFixed(1) + 'px">' + Math.round(z) + "×</span>" : "");
+        }
+        viiv.innerHTML = html;
+      }
+      b.addEventListener("pointerdown", (e) => { x0 = e.clientX; z0 = Camera.zoomNyt(); liikkui = false; pid = e.pointerId; try { b.setPointerCapture(pid); } catch (err) { /* ohita */ } });
+      b.addEventListener("pointermove", (e) => {
+        if (x0 == null || e.pointerId !== pid) return;
+        const dx = x0 - e.clientX;
+        if (!liikkui && Math.abs(dx) > 6) { liikkui = true; w.classList.add("veto"); $("[data-mhint]").classList.remove("on"); piirraViivain(); }
+        if (liikkui) { const r = Camera.zoomRajat(); aseta(Math.min(r.max, Math.max(r.min, z0 + dx / PX))); }
+      });
+      const loppu = () => { if (x0 == null) return; x0 = null; if (liikkui) { zoomVeto = true; setTimeout(() => { zoomVeto = false; }, 50); setTimeout(() => w.classList.remove("veto"), 400); } };
+      b.addEventListener("pointerup", loppu); b.addEventListener("pointercancel", loppu);
+    }
     function shoot() {
       pendingShots = pendingShots.then(shootNow).catch(() => {});
       return pendingShots;
     }
+    async function puhelimenKamera() {
+      const files = await UI.pickFile("image/*", true, "environment");
+      for (const f of files) await kasitteleKuva(mode === "piirustus" ? f : await Camera.shrink(f));
+    }
+    /* K5: kuva kuvatyypin mukaan oikeaan paikkaan */
+    async function kasitteleKuva(blob, lahde) {
+      if (mode === "yk") return addYleiskuva(blob);
+      if (mode === "piirustus") return addPiirustus(blob);
+      if (mode === "laite") { const id = await addPhoto(blob, "laite"); return laiteIkkuna(id); }
+      if (mode === "lukema") { const id = await addPhoto(blob, "lukema"); h.lukemat = (h.lukemat || []).concat({ kuva: id, arvo: null, yks: null, aika: Date.now() }); await saveNow(); return lukemaIkkuna(id); }
+      if (mode === "nayte") return addNayte(blob);
+      return addPhoto(blob, lahde);
+    }
+    /* K4.1: zoom (nipistys ja painike) ja tarkennus napautuskohtaan */
+    function naytaZoom(z) {
+      const b = $("[data-c=zoom]"); if (!b) return;
+      b.textContent = (Math.round(z * 10) / 10).toString().replace(".", ",") + "×";
+      b.classList.toggle("on", z > 1.05);
+    }
+    function kytkeEleet() {
+      const vf = $(".viewfinder"), rengas = $("[data-focus]");
+      const osoittimet = new Map();
+      let nipistys = null, kesken = false, odottava = null;
+      const etaisyys = () => { const [a, b] = [...osoittimet.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+      const asetaZoom = (z) => {
+        odottava = z; if (kesken) return;
+        kesken = true;
+        requestAnimationFrame(async () => { const zz = odottava; odottava = null; naytaZoom(await Camera.zoom(zz)); kesken = false; if (odottava != null) asetaZoom(odottava); });
+      };
+      vf.addEventListener("pointerdown", (e) => {
+        if (e.target.closest("button,.dict-live,.vf-thumbs,.vf-left")) return;
+        osoittimet.set(e.pointerId, { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: Date.now() });
+        if (osoittimet.size === 2) nipistys = { d: etaisyys(), z: Camera.zoomNyt() };
+      });
+      vf.addEventListener("pointermove", (e) => {
+        const p = osoittimet.get(e.pointerId); if (!p) return;
+        p.x = e.clientX; p.y = e.clientY;
+        if (nipistys && osoittimet.size === 2) { e.preventDefault(); asetaZoom(nipistys.z * etaisyys() / Math.max(20, nipistys.d)); }
+      });
+      const loppu = async (e) => {
+        const p = osoittimet.get(e.pointerId); if (!p) return;
+        osoittimet.delete(e.pointerId);
+        if (nipistys) { if (!osoittimet.size) nipistys = null; return; }
+        if (e.type !== "pointerup" || Math.hypot(p.x - p.x0, p.y - p.y0) > 12 || Date.now() - p.t > 600 || !Camera.stream) return;
+        // Napautus: tarkennus. Kuvan koordinaatit: object-fit: cover ja digitaalinen zoom huomioiden
+        const r = vf.getBoundingClientRect(), vw = video.videoWidth || r.width, vh = video.videoHeight || r.height;
+        const k = Math.max(r.width / vw, r.height / vh) * (Camera.digi || 1);
+        const x = (e.clientX - r.left - r.width / 2) / (vw * k) + 0.5, y = (e.clientY - r.top - r.height / 2) / (vh * k) + 0.5;
+        rengas.style.left = (e.clientX - r.left) + "px"; rengas.style.top = (e.clientY - r.top) + "px";
+        rengas.classList.remove("on", "ok"); void rengas.offsetWidth; rengas.classList.add("on");
+        if (await Camera.tarkenna(x, y)) rengas.classList.add("ok");
+        setTimeout(() => rengas.classList.remove("on", "ok"), 1200);
+      };
+      vf.addEventListener("pointerup", loppu);
+      vf.addEventListener("pointercancel", loppu);
+      vf.style.touchAction = "none";
+    }
+
     async function shootNow() {
-      if (!Camera.stream) {
-        const files = await UI.pickFile("image/*", true, "environment");
-        for (const f of files) await (mode === "yk" ? addYleiskuva : addPhoto)(await Camera.shrink(f));
-        return;
-      }
+      if (!Camera.stream) { await puhelimenKamera(); return; }
       const fl = $(".flash");
       fl.classList.add("on");
       setTimeout(() => fl.classList.remove("on"), 60);
       UI.buzz(12);
-      try { await (mode === "yk" ? addYleiskuva : addPhoto)(await Camera.capture(video)); }
+      try { await kasitteleKuva(await Camera.capture(video, mode === "piirustus" ? 4096 : undefined)); }
       catch (e) { toast(e.message || "Kuvan otto epäonnistui"); }
     }
 
@@ -683,8 +1216,8 @@
       await flush();
       if (window.Meter && h.menetelma === "rh") Meter.kuvista(h);
       if (!saved) { toast("Ota kuva tai kirjoita havainto ensin"); return; }
-      const miss = Check.havaintoPuutteet(h).filter((x) => x !== "kuva tai sanelu");
-      toast(nro(h) + " tallennettu" + (miss.length ? " · täydennä myöhemmin: " + miss.slice(0, 2).join(", ") + (miss.length > 2 ? "…" : "") : ""), 2600);
+      const miss = Check.purkuPuutteet ? Check.purkuPuutteet(h) : Check.havaintoPuutteet(h).filter((x) => x !== "kuva tai sanelu");
+      toast(nimiK() + " " + nro(h) + (miss.length ? " tallennettu · täydennä Purussa: " + miss.slice(0, 2).join(", ") + (miss.length > 2 ? "…" : "") : h.valmis ? " valmis" : " tallennettu"), 2600);
       // Uusi havainto samaan paikkaan samalla menetelmällä
       prevId = h.id;
       h = newObservation(Asetukset.get("pv.sama") ? { menetelma: h.menetelma, kaOsa: h.kaOsa, akkOsa: h.akkOsa, kaCarry: true } : { kaOsa: h.kaOsa, akkOsa: h.akkOsa, kaCarry: true, eiMenetelmaa: true });
@@ -744,8 +1277,8 @@
     ta.addEventListener("input", () => { h.sanelu = ta.value; persist(); autoSoon(); });
 
     root.addEventListener("click", async (e) => {
-      const md = e.target.closest("[data-mode]");
-      if (md) { setMode(md.dataset.mode); return; }
+      const md = e.target.closest("[data-tyyppi]");
+      if (md) { setMode(md.dataset.tyyppi); return; }
       const eh = e.target.closest("[data-ehdt]");
       if (eh) {
         const t = Model.tila(eh.dataset.ehdt); if (!t) return;
@@ -762,7 +1295,11 @@
       const b = e.target.closest("[data-c]");
       if (!b) return;
       const c = b.dataset.c;
-      if (mode === "yk" && (c === "next" || c === "card" || c === "need" || c === "switch" || c === "prev" || c === "more")) return;
+      if (["yk", "laite", "piirustus"].includes(mode) && (c === "next" || c === "card" || c === "need" || c === "switch" || c === "prev" || c === "more" || c === "kirjaus")) return;
+      if (c === "kirjaus") { kirjausIkkuna(); return; }
+      if (c === "kuultua") { avaaPalkki("kuult", false); return; }
+      if (c === "muut") { muutIkkuna(); return; }
+      if (c === "uusi") { if (lomakeM === "vss") finish(true); else uusiKirjaus(); return; }
       if (c === "shot") shoot();
       else if (c === "next") next();
       else if (c === "prev") { if (prevId) switchTo(prevId); }
@@ -772,16 +1309,25 @@
           current: h.id, onSelect: (id) => { if (id !== h.id) switchTo(id); } });
       }
       else if (c === "card" || c === "need") finish(true);
-      else if (c === "laite") { laiteVihje.delete(h.id); setMode("laite"); }
+      else if (c === "laite") { laiteVihje.delete(h.id); mittalaiteKuvasta(); }
       else if (c === "lisa") lisaaRooli();
       else if (c === "lisapois") { lisaVihje.delete(h.id); paintEhd(); }
       else if (c === "ehd") { selectMethod(b.dataset.em, true); paintMethods(); paintStatus(); if (saved) persist(); }
-      else if (c === "close") finish(false);
+      else if (c === "close") valmis(true);
       else if (c === "valmis") valmis();
       else if (c === "ohje") naytaOhje(true);
       else if (c === "valo") {
         const on = b.getAttribute("aria-pressed") !== "true";
-        if (await Camera.valo(on)) b.setAttribute("aria-pressed", String(on));
+        if (Camera.voiValaista() && await Camera.valo(on)) b.setAttribute("aria-pressed", String(on));
+        else if (await UI.confirmSheet({ title: "Salama ei ole käytettävissä", text: "Tämä puhelin ei anna selaimen käyttää salamaa. Puhelimen omassa kamerassa salama, zoom ja tarkennus toimivat, ja kuva tallentuu tähän kirjaukseen.", ok: "Avaa puhelimen kamera", cancel: "Sulje" })) puhelimenKamera();
+      }
+      else if (c === "galleria") galleriasta();
+      else if (c === "zoom") {
+        if (zoomVeto) return;
+        const r = Camera.zoomRajat(), nyt = Camera.zoomNyt();
+        const askeleet = [1, 2, 4].filter((z) => z >= r.min - 0.01 && z <= r.max + 0.01);
+        const seur = askeleet.find((z) => z > nyt + 0.05) || askeleet[0] || 1;
+        naytaZoom(await Camera.zoom(seur));
       }
       else if (c === "more") pikavalinta(false, true);
       else if (c === "loc") {
@@ -957,15 +1503,16 @@
       g.className = "cam-guide";
       // K4: kolme kohtaa; muut vinkit avattavina (ensikertalainen pääsee alkuun lukematta niitä)
       g.innerHTML = '<div class="cg-box"><h3>Näin kirjaat</h3><ol>' +
-        "<li><b>Ota kuva.</b> Kuvia voi ottaa useita.</li>" +
-        "<li><b>Sanele:</b> pidä mikrofonia pohjassa ja kerro, mitä teet ja näet, esim. ”Rakenneavaus RA1 keittiön ulkoseinän alaosaan, kipsilevy 13, mineraalivilla 100”. Menetelmä, tila ja lukemat tunnistetaan puheesta.</li>" +
-        "<li><b>Valmis</b> tallentaa. Kamerassa näkyy, mitä raportti vielä tarvitsee.</li></ol>" +
+        "<li><b>Ota kuva.</b> Mitään ei tarvitse valita ensin. Kuvatyypin alla lukee aina, minne kuva menee.</li>" +
+        "<li><b>Kirjoita / sanele</b> (vasen alakulma): napauta ja kirjoita, tai pidä pohjassa ja puhu. Vapautus tallentaa kuvauksen, ja kuvaamista voi jatkaa heti.</li>" +
+        "<li><b>Uusi kirjaus</b> (oikea alakulma) tallentaa ja aloittaa seuraavan. Kiireessä täydennät myöhemmin Purussa.</li></ol>" +
         '<details class="cg-lisaa"><summary>Lisää vinkkejä</summary><ul>' +
-        "<li>Menetelmän ja tilan voi valita myös itse kuvan päältä ja yläreunasta.</li>" +
-        "<li>Lyhyt napautus mikrofoniin pitää sanelun päällä, kunnes napautat uudelleen. Tauot eivät katkaise sanelua.</li>" +
-        "<li>Puhekomennot: ”seuraava” tallentaa ja aloittaa uuden, ”kumoa” poistaa viimeisen kuvan, ”yleiskuva” vaihtaa yleiskuviin.</li>" +
-        "<li><b>Täydennä tiedot</b> avaa kirjauksen kaikki kentät.</li>" +
-        "<li><b>Yleiskuva</b>-välilehdellä otat kuvia ilman kirjausta (julkisivut, tilat).</li></ul></details>" +
+        "<li><b>Lukema</b>: kuvaa mittarin näyttö, lukema näppäillään heti tai myöhemmin. <b>Näyte</b> antaa numeron pussiin. Molemmat palaavat kuvan jälkeen Havaintoon.</li>" +
+        "<li><b>Kirjaus-painike</b> (ylhäällä vasemmalla) avaa kirjauksen: menetelmä, lukemat ja kuvaus. Siitä voi kuitata kirjauksen valmiiksi.</li>" +
+        "<li><b>Kuultua</b> (ylhäällä oikealla): tilaajan kertoma talteen, raportissa muodossa ”saadun tiedon mukaan”.</li>" +
+        "<li><b>Zoom</b>: napauta 1× → 2× → 4×, vedä painiketta sivulle tai nipistä kuvaa. Napauta kuvaa tarkentaaksesi. <b>Valo</b> on salamakuvakkeessa.</li>" +
+        "<li><b>Muu</b> kuvatyyppien lopussa: seurantalaite, piirustus, galleria ja tämä ohje.</li>" +
+        "<li>Napautus kuvaan sulkee minkä tahansa ikkunan, eikä mitään menetetä.</li></ul></details>" +
         '<button class="btn btn-primary" data-ok>Selvä</button></div>';
       root.appendChild(g);
       g.querySelector("[data-ok]").addEventListener("click", () => { try { localStorage.setItem("ks.ohje.kuvaus", "1"); } catch (e) { /* ohita */ } g.remove(); });
@@ -974,9 +1521,15 @@
     try {
       await Camera.start(video);
       $("[data-vfmsg]").classList.add("hidden");
-      if (Camera.voiValaista()) $("[data-c=valo]").classList.remove("hidden");
+      // K4.1: salama ja zoom aina näkyvissä; jos puhelin ei tue salamaa selaimessa, painike tarjoaa puhelimen kameran
+      $("[data-c=valo]").classList.remove("hidden");
+      $("[data-c=valo]").classList.toggle("ei-tuettu", !Camera.voiValaista());
+      $("[data-c=zoom]").classList.remove("hidden");
+      naytaZoom(Camera.zoomNyt());
+      kytkeEleet(); kytkeZoomVeto();
     } catch (e) {
       $("[data-vfmsg]").innerHTML = "<div>Selaimen kameraa ei saatu käyttöön.<br>Ota kuva avaa puhelimen kamerasovelluksen.</div>";
+      $("[data-c=zoom]").classList.add("hidden");
     }
 
     const ehdAjastin = setInterval(() => {

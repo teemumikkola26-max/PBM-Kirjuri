@@ -261,6 +261,15 @@
             kuvat: x.kuvat.map((id) => (paths.kuvaPolku || {})[id]).filter(Boolean),
             peruste: x.lahde === "tutkija" ? "tutkija vahvisti kentällä, että tieto näkyy kuvassa" : "Kirjuri tunnisti kuvasta välineen, jonka näytöltä tieto luetaan" })) : [],
           aanitteet: paths.aanitteet[h.id] || [],
+          // K5: kamerassa Lukema-tyypillä kuvatut mittarin näytöt ja niistä näppäillyt arvot (arvo null = lue kuvasta)
+          lukemat_kuvista: (h.lukemat || []).map((l) => ({ kuva: (paths.kuvaPolku || {})[l.kuva] || null, arvo: l.arvo != null && l.arvo !== "" ? l.arvo : null, yksikko: l.yks || null,
+            kentta: l.kentta ? ((M.kentta(h, l.kentta) || {}).l || l.kentta) : null, ei_luettavissa: !!l.eiLuettavissa })),
+          // K5: lomakkeen riveihin (esim. VSS) kuvatut kuvat: rivin nimi → kuvat
+          rivien_kuvat: h.riviKuvat ? Object.keys(h.riviKuvat).map((key) => ({ rivi: (M.kentta(h, key) || {}).l || key,
+            kuvat: (h.riviKuvat[key] || []).map((id) => (paths.kuvaPolku || {})[id]).filter(Boolean) })).filter((x) => x.kuvat.length) : [],
+          kirjaus_tila: h.valmis ? "valmis" : "täydennettävä",
+          kuvat_riittavat: !!h.kuvaRiittaa,
+          jaettu_kirjauksesta: h.jaettu && h.jaettu.pari ? (Model.havainto(h.jaettu.pari) ? RN(Model.havainto(h.jaettu.pari)) : null) : null,
           kirjattu: new Date(h.created).toISOString(),
           kirjattu_klo: kloTeksti(h.created)
         };
@@ -343,6 +352,9 @@
       if (h.kuvat.length) L.push("- Kuvat: " + h.kuvat.join(", "));
       if (h.kirjattu_klo) L.push("- Kirjattu: " + h.kirjattu_klo);
       (h.luetaan_kuvista || []).forEach((x) => L.push("- " + x.kentta + ": luetaan kuvasta" + (x.kuvat.length ? " " + x.kuvat.join(", ") : "") + " (" + x.mita + "; " + x.peruste + ")"));
+      (h.lukemat_kuvista || []).forEach((x) => L.push("- Lukema" + (x.kentta ? " (" + x.kentta + ")" : "") + ": " + (x.arvo != null ? fmtNum(x.arvo) + (x.yksikko ? " " + x.yksikko : "") + " (tutkija näppäili kentällä)" : x.ei_luettavissa ? "ei luettavissa kuvasta" : "lue kuvasta" + (x.yksikko ? ", yksikkö " + x.yksikko : "")) + (x.kuva ? " · " + x.kuva : "")));
+      (h.rivien_kuvat || []).forEach((x) => L.push("- Kuvat riville " + x.rivi + ": " + x.kuvat.join(", ")));
+      if (h.kuvat_riittavat && !h.havainto_sanelu) L.push("- Tutkija kuittasi: kuvat riittävät, kirjauksessa ei ole sanelua");
       if (h.aanitteet.length) L.push("- Äänitteet: " + h.aanitteet.join(", "));
       h.tiedot.forEach((r) => L.push("- " + r.kentta + ": " + fmtNum(r.arvo) + (r.yksikko ? " " + r.yksikko : "")));
       L.push("");
@@ -416,7 +428,7 @@
       L.push("");
       L.push("Tutkijan kenttämuistiinpanot ilman kuvaa (kirjoitettu tai saneltu), vanhin ensin.");
       L.push("");
-      j.muistiinpanot.forEach((n) => L.push("- " + n.aika + (n.tila ? " · " + n.tila : "") + ": " + n.teksti.replace(/\n+/g, " ")));
+      j.muistiinpanot.forEach((n) => L.push("- " + n.aika + (n.tila ? " · " + n.tila : "") + (n.lahde === "tilaaja kertoi" ? " · TILAAJA KERTOI" : "") + ": " + n.teksti.replace(/\n+/g, " ")));
       L.push("");
     }
     if (j.yleiskuvat) {
@@ -563,6 +575,8 @@
     "   lähtötietoina. Luvun 1.8 rajaukset ovat kohdassa rajaukset_1_8. Vinkit\n" +
     "   ovat sovelluksen muistutuksia, eivät havaintoja.\n" +
     "18. Muistiinpanot (muistiinpanot) ovat tutkijan kenttämuistiinpanoja ilman kuvaa.\n" +
+    "   Kun lahde on \"tilaaja kertoi\", kyse on tilaajan tai käyttäjän kertomasta (Kuultua-painike):\n" +
+    "   esitä raportissa muodossa \"saadun tiedon mukaan\".\n" +
     "   Ne voivat olla tutkijan havaintoja tai käyttäjiltä kuultuja tietoja: erota\n" +
     "   haastattelutieto (\"ilmoitettu\", \"kerrottu\") tutkijan toteamasta. Tila on\n" +
     "   tutkijan valitsema tai Seurannan ehdotus, jonka tutkija hyväksyi.\n" +

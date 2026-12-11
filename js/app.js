@@ -241,7 +241,7 @@
     if (!b || b === "#/" || b === "#") return "Kohteet";
     if (/^#\/k\/[^/?]+$/.test(b)) return "Kohde";
     if (/^#\/k\/[^/]+\/h\/[^/?]+$/.test(b)) return "Kirjaus";
-    const nim = { kuntoarvio: "Kuntoarvio", akk: "Kuntotarkastus", seuranta: "Seuranta", lahtotiedot: "Lähtötiedot", pohja: "Pohjakuva", lahto: "Viimeistely", havainnot: "Kirjaukset", asetukset: "Asetukset", menetelmat: "Menetelmät", taidot: "Taidot" };
+    const nim = { kuntoarvio: "Kuntoarvio", akk: "Kuntotarkastus", seuranta: "Seuranta", lahtotiedot: "Lähtötiedot", pohja: "Pohjakuva", lahto: "Purku", havainnot: "Kirjaukset", asetukset: "Asetukset", menetelmat: "Menetelmät", taidot: "Taidot" };
     const m = b.match(/^#\/(?:k\/[^/]+\/)?([a-z]+)/);
     return (m && nim[m[1]]) || "Takaisin";
   }
@@ -355,7 +355,7 @@
         : '<section class="card"><div class="card-h"><h2>Näin pääset alkuun</h2></div><div class="card-b"><ol class="start-steps">' +
           "<li><b>Uusi kohde.</b> Valitse raportti ja anna kohteelle nimi. Lähtötietopaketin, pohjakuvan ja tarjouksen voi tuoda, jos ne ovat valmiina.</li>" +
           "<li><b>Uusi kirjaus.</b> Ota kuva ja kerro, mitä teet ja näet: ”RH-mittaus olohuoneen lattiaan, syvyys 40, RH 82, lämpötila 20”. Menetelmä, tila ja lukemat tunnistetaan puheesta, ja sovellus kertoo, mitä raportti vielä tarvitsee.</li>" +
-          "<li><b>Viimeistele ja vie.</b> Sovellus tarkistaa puutteet ja vie aineiston ZIP-pakettina raportointiin.</li></ol>" +
+          "<li><b>Purku ja raportti.</b> Täydennä kesken jääneet kirjaukset (esim. autossa) ja vie aineisto ZIP-pakettina raportointiin.</li></ol>" +
           '<p class="hint" style="margin:8px 0 0">Tiedot tallentuvat vain tähän puhelimeen, kunnes viet ne. Vie paketti jokaisen kenttäpäivän päätteeksi.</p></div></section>') +
       (window.Cloud && Cloud.enabled ? "<div data-pilvikohteet></div>" : "") +
       '<details class="card vocab"><summary class="card-h"><h2>Asetukset, tili ja työkalut</h2></summary><div class="card-b">' +
@@ -428,6 +428,8 @@
     const docs = KaLahto.siirra(k).length;
     const ykN = (k.yleiskuvat || []).length, seurN = (k.seuranta || []).length;
     const kaPlan = k.suunnitelma.some((p) => M.menetelma(p.menetelma).kuntoarvio), seurPlan = k.suunnitelma.some((p) => M.menetelma(p.menetelma).seuranta);
+    const lisaNappi = (act, ic, t, sub) => '<button class="row" data-act="' + act + '" style="width:100%;text-align:left;background:none;border:0;font:inherit;color:inherit;cursor:pointer">' + icon(ic) + '<div class="grow"><div class="t">' + esc(t) + '</div>' +
+      (sub ? '<div class="s">' + esc(sub) + "</div>" : "") + "</div>" + icon("back", "flip") + "</button>";
     const lisaRivi = (href, ic, t, sub) => '<a class="row" href="' + href + '" style="text-decoration:none;color:inherit">' + icon(ic) + '<div class="grow"><div class="t">' + esc(t) + '</div>' +
       (sub ? '<div class="s">' + esc(sub) + "</div>" : "") + "</div>" + icon("back", "flip") + "</a>";
     return lisaRivi("#/k/" + k.id + "/havainnot", "list", "Kaikki kirjaukset", S.havainnot.length + " kirjausta · haku ja tiloittain") +
@@ -444,6 +446,8 @@
           (Paikannus.lokiPituus() ? '<button class="row" data-act="paikannusLoki" style="width:100%;text-align:left;background:none;border:0">' + icon("download") +
             '<div class="grow"><div class="t">Vie seurannan loki</div><div class="s">Tiedosto seurannan säätöä varten · ' + Paikannus.lokiPituus() + " riviä · ei kuvia, sanelua eikä nimiä</div></div></button>" : "");
       })() : "") +
+      lisaNappi("galleria", "image", "Kuvia galleriasta", "Puhelimen omalla kameralla otetut kuvat kirjauksiin ottoajan mukaan") +
+      lisaNappi("piirustukset", "list", "Piirustukset ja asiakirjat", (() => { const n = KaLahto.siirra(k).filter((x) => x.tapa === "kuva").length; return n ? n + " kuvattu kohteessa · kuvaa lisää" : "Kuvaa paperipiirustus kohteessa tai lisää galleriasta"; })()) +
       lisaRivi("#/k/" + k.id + "/yleiskuvat", "image", "Yleiskuvat", ykN ? ykN + " kuvaa" : "Julkisivut ja tilat ilman havaintoa") +
       (seurPlan ? "" : lisaRivi("#/k/" + k.id + "/seuranta", "pin", "Olosuhdeseuranta", seurN ? seurN + " mittalaitetta" : "Mittalaitteiden sijainnit")) +
       (k.suunnitelma.some((p) => p.menetelma === "lampokuvaus") ? "" : lisaRivi("#/k/" + k.id + "/lampo", "pin", "Lämpökuvaus", (k.lampokuvat || []).length ? k.lampokuvat.length + " LK-merkintää" : "LK-merkinnät pohjakuvaan: kohta ja kuvaussuunta")) +
@@ -556,7 +560,7 @@
         '<span class="count">' + muut.length + "</span>" + icon("back", muutAuki ? "up" : "down") + "</button>" : "") +
       (muutAuki ? '<div class="pl-sis' + (k.suunnitelma.length ? "" : " pl-sis-tasa") + '">' + muut.map(kirjausRivi).join("") + "</div>" : "") + "</div>" : "";
 
-    const puuteN = S.havainnot.filter((h) => Check.havaintoPuutteet(h).length).length;
+    const puuteN = S.havainnot.filter((h) => (Check.purkuPuutteet ? Check.purkuPuutteet(h) : Check.havaintoPuutteet(h)).length).length;
     const pros = pr.all ? Math.round(pr.done / pr.all * 100) : 0;
     const suunnitelma = k.suunnitelma.length
       ? '<section class="card u-suun"><div class="card-b"><div class="u-rivi"><h2 class="grow">Tutkimussuunnitelma</h2><span class="u-luku">' + pr.done + "/" + pr.all + "</span></div>" +
@@ -615,8 +619,8 @@
       (window.Lampokuvat && !k.suunnitelma.some((p) => p.menetelma === "lampokuvaus") ? Lampokuvat.kohdeRivi() : "") +
       Katselmus.korttiHtml() +
       suunnitelma + muistio +
-      '<a class="u-viim" href="#/k/' + k.id + '/lahto"><div class="grow"><div class="t">Viimeistele ja tee raportti</div>' +
-        '<div class="s">' + esc(puuteN ? "Raporttia varten vielä: " + puuteN + (puuteN === 1 ? " kirjaus" : " kirjausta") : S.havainnot.length ? "Raportointipaketti ja tarkistukset" : "Kun kirjaukset on tehty") + "</div></div>" + icon("back", "flip") + "</a>" +
+      '<a class="u-viim" href="#/k/' + k.id + '/lahto"><div class="grow"><div class="t">Purku ja raportti</div>' +
+        '<div class="s">' + esc(puuteN ? "Täydennettävää " + puuteN + (puuteN === 1 ? " kirjauksessa" : " kirjauksessa") + " · tee autossa tai toimistolla" : S.havainnot.length ? "Kirjaukset valmiina · raportointipaketti" : "Kun kirjaukset on tehty") + "</div></div>" + icon("back", "flip") + "</a>" +
       '<details class="card vocab"><summary class="card-h"><h2>Lisää toimintoja</h2><span class="meta">Kohteen tiedot, lähtötiedot, yleiskuvat …</span></summary><div class="card-b" style="padding-top:0">' +
         '<a class="row" href="#/k/' + k.id + '/tiedot" style="text-decoration:none;color:inherit">' + icon("edit") + '<div class="grow"><div class="t">Kohteen tiedot</div><div class="s">' + esc([k.osoite, k.projektinro].filter(Boolean).join(" · ") || "Nimi, osoite, projektinumero, vienti") + "</div></div>" + icon("back", "flip") + "</a>" +
         (rap ? '<button class="row" data-act="raporttiVaihda" style="width:100%;text-align:left;background:none;border:0">' + icon("list") + '<div class="grow"><div class="t">Raporttityyppi</div><div class="s">' + esc(rap.nimi) + " · vaihda</div></div>" + icon("back", "flip") + "</button>" : "") +
@@ -901,6 +905,29 @@
       });
     },
     galleria() { Gallery.importPhotos(() => render()); },
+    /* K4.3: piirustukset ja asiakirjat kohteessa: kuvaa tai lisää galleriasta, tallentuu lähtötietoihin ilman lukua */
+    piirustukset() {
+      const k = S.kohde, n = KaLahto.siirra(k).length;
+      sheet("<h3>Piirustukset ja asiakirjat</h3>" +
+        '<p class="hint" style="margin:-4px 0 12px">Paperipiirustukset ja muut asiakirjat kohteessa. Tallentuvat lähtötietoihin ja kulkevat raportointipaketissa kansiossa lahtotiedot/.' + (n ? " Nyt " + n + " tiedostoa." : "") + "</p>" +
+        '<div style="display:flex;flex-direction:column;gap:8px">' +
+        '<button class="btn btn-primary" data-p="kamera">' + icon("cam") + "Kuvaa piirustus</button>" +
+        '<button class="btn" data-p="galleria">' + icon("image") + "Galleriasta tai tiedostosta</button>" +
+        '<a class="btn" href="#/k/' + k.id + '/lahtotiedot">' + icon("list") + "Kaikki lähtötiedot</a>" +
+        '<button class="btn" data-close>Sulje</button></div>',
+        (el, close) => {
+          el.querySelectorAll("[data-p]").forEach((b) => b.addEventListener("click", async () => {
+            const kamera = b.dataset.p === "kamera";
+            const files = await UI.pickFile(kamera ? "image/*" : "image/*,application/pdf", true, kamera ? "environment" : undefined);
+            if (!files.length) return;
+            const valmiit = [];
+            for (const f of files) valmiit.push(f.type === "application/pdf" ? f : new File([await Camera.shrink(f, 4096)], f.name || "", { type: "image/jpeg" }));
+            await KaLahto.tallennaKuvina(valmiit);
+            close(); render();
+            toast(valmiit.length === 1 ? "Piirustus tallennettu lähtötietoihin" : valmiit.length + " tiedostoa tallennettu lähtötietoihin");
+          }));
+        });
+    },
     addKohta() { menetelmaValinta(); },
     async maara(el) { const p = Model.kohta(el.dataset.id); if (!p) return; p.maara = Math.max(1, (p.maara || 1) + Number(el.dataset.d)); await Model.saveKohde(); renderPaikallaan(); },
     pdfKohdat() { PlanImport.importPdf(); },

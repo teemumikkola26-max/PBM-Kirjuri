@@ -83,7 +83,11 @@
       await Model.saveKohde();
       toast("Pohjakuva lisätty");
       if (!eiTunnistusta) App.render();
-      if (!eiTunnistusta) await detectRooms(kerros, blob, false, f.type && f.type.startsWith("image/") ? f : null);
+      // K4.3: valokuvattu pohja voi olla väärin päin (Sodankylä: ylösalaisin, tilojen nimiä ei saatu luettua)
+      let kaannetty = 0;
+      if (!onPdf && !eiTunnistusta && !o.eiAsentoa) { await Model.ensureUrls([kerros.planId]); kaannetty = await kysyAsento(kerros); if (kaannetty) App.render(); }
+      if (kaannetty) { const ff = await DB.get("tiedostot", kerros.planId); blob = ff.blob; }
+      if (!eiTunnistusta) await detectRooms(kerros, blob, false, !kaannetty && f.type && f.type.startsWith("image/") ? f : null);
       return true;
     } catch (e) {
       console.error(e);
@@ -304,6 +308,23 @@
   /* "Mikä tila tämä on?" – pohjakuvan kohta, jossa ei ole tunnistettua tilaa.
      Yleisimmät tilat yhdellä napautuksella, oma nimi tai lyhenne (VH2 -> Vaatehuone) tai lähin tila. */
   const YLEISET_TILAT = ["Olohuone", "Keittiö", "Makuuhuone", "Kylpyhuone", "Pesuhuone", "Sauna", "WC", "Eteinen", "Tuulikaappi", "Kodinhoitohuone", "Vaatehuone", "Varasto", "Tekninen tila", "Käytävä", "Porrashuone", "Toimisto", "Luokka", "Kellari", "Ullakko"];
+  /* Etäisyys pohjakuvan suhteellisissa koordinaateissa (leveyden mittoina, kuvasuhde huomioiden) */
+  const LAHELLA = 0.12;
+  function etaisyys(kerrosId, a, b) {
+    const kk = Model.kerros(kerrosId), r = kk && kk.w && kk.h ? kk.h / kk.w : 1;
+    return Math.hypot(a.x - b.x, (a.y - b.y) * r);
+  }
+  /* Käsin lisätty tila (ei aluetta): kohdat merkin ympäriltä ja tilaan merkityistä kirjauksista kuuluvat siihen */
+  function kasinTilaLahella(kerrosId, p) {
+    const ehd = [];
+    S.kohde.tilat.forEach((t) => {
+      if (t.kerrosId !== kerrosId || (Array.isArray(t.alue) && t.alue.length > 2)) return;
+      const pisteet = (t.pos ? [t.pos] : []).concat(S.havainnot.filter((h) => h.sijainti && h.sijainti.tilaId === t.id && h.sijainti.piste).map((h) => h.sijainti.piste));
+      pisteet.forEach((q) => ehd.push({ t, d: etaisyys(kerrosId, q, p) }));
+    });
+    ehd.sort((a, b) => a.d - b.d);
+    return ehd[0] && ehd[0].d < 0.06 ? ehd[0].t : null;
+  }
   /* Uusi tila tekstistä: "VH2", "A12 Luokka", "Luokka". Tunnus ja nimi erotetaan, lyhenne avataan sanastosta. */
   async function luoTila(txt, kerrosId, pos) {
     txt = String(txt || "").trim();
@@ -319,7 +340,16 @@
       if (ab && ab.nimi) { tunnus = txt.toUpperCase(); nimi = ab.nimi; }
       else nimi = txt.charAt(0).toUpperCase() + txt.slice(1);
     }
-    const t = { id: DB.uid("t_"), tunnus, nimi, kerrosId: kerrosId || (S.kohde.kerrokset[0] && S.kohde.kerrokset[0].id) || null, pos: pos ? { x: pos.x, y: pos.y } : null, merkinta: null,
+    const kid = kerrosId || (S.kohde.kerrokset[0] && S.kohde.kerrokset[0].id) || null;
+    /* K4.3 (Sodankylä 10.12.2026): sama nimi kolmesti → kolme tilaa. Lähellä oleva samanniminen tila käytetään,
+       kauempana oleva saa numeron (Makuuhuone 2), jotta tilat erottuvat. */
+    if (!tunnus) {
+      const sama = S.kohde.tilat.filter((x) => x.kerrosId === kid && !x.tunnus && normName(x.nimi).replace(/\d+$/, "") === normName(nimi));
+      const lahella = pos && sama.filter((x) => x.pos).map((x) => ({ x, d: etaisyys(kid, x.pos, pos) })).sort((a, b) => a.d - b.d)[0];
+      if (lahella && lahella.d < LAHELLA) return lahella.x;
+      if (sama.length) { let n = sama.length + 1; while (S.kohde.tilat.some((x) => x.kerrosId === kid && normName(x.nimi) === normName(nimi + " " + n))) n++; nimi = nimi + " " + n; }
+    }
+    const t = { id: DB.uid("t_"), tunnus, nimi, kerrosId: kid, pos: pos ? { x: pos.x, y: pos.y } : null, merkinta: null,
       tunnistus: { lahde: "kasin", raaka: txt, vahvistettu: true, vahvistus: "lisatty", aika: Date.now() } };
     S.kohde.tilat.push(t);
     await Model.saveKohde();
@@ -327,10 +357,15 @@
   }
 
   function kysyTila(p, kerrosId, lahimmat) {
+    // K4.3: lähin jo lisätty tila ensin isona painikkeena (sama tila on tavallisin vastaus)
+    const sama = (lahimmat || []).filter((t) => t.pos && etaisyys(kerrosId, t.pos, p) < LAHELLA * 1.6)[0];
+    lahimmat = (lahimmat || []).filter((t) => t !== sama);
     return new Promise((resolve) => {
       let done = false;
       sheet("<h3>Mikä tila tämä on?</h3>" +
-        '<p class="hint" style="margin:-4px 0 10px">Kohdassa ei ole tunnistettua tilaa. Tila lisätään pohjakuvaan tähän kohtaan.</p>' +
+        (sama ? '<button class="tila-sama" data-t="' + sama.id + '">' + icon("ok") + "<span>Sama tila: <b>" + esc(Model.tilaNimi(sama)) + "</b><small>Merkitty tähän lähelle</small></span></button>" +
+          '<span class="label" style="margin:12px 0 6px;display:block">Vai uusi tila?</span>' :
+          '<p class="hint" style="margin:-4px 0 10px">Kohdassa ei ole tunnistettua tilaa. Tila lisätään pohjakuvaan tähän kohtaan.</p>') +
         '<div class="chips" style="margin-bottom:12px">' + YLEISET_TILAT.map((n) => '<button class="chip" data-n="' + esc(n) + '">' + esc(n) + "</button>").join("") + "</div>" +
         '<div style="display:flex;gap:8px"><input type="text" data-oma placeholder="Oma nimi tai tunnus, esim. VH2 tai A12 Luokka" autocomplete="off" style="flex:1;min-width:0"><button class="btn btn-primary" data-lisaa>Lisää</button></div>' +
         (lahimmat.length ? '<span class="label" style="margin-top:14px;display:block">Vai onko se jokin näistä?</span><div class="chips">' +
@@ -435,6 +470,7 @@
       (unconf ? '<button class="btn" data-a="conf">' + icon("ok") + "Nimi on oikein</button>" : "") +
       (aptOf(t) ? '<button class="btn" data-a="apt">' + icon("edit") + "Vaihda asunnon tunnus (" + esc(aptOf(t)) + ")</button>" : "") +
       '<button class="btn" data-a="edit">' + icon("edit") + "Muokkaa</button>" +
+      (k.tilat.some((x) => x.id !== t.id && x.kerrosId === t.kerrosId) ? '<button class="btn" data-a="yhd">' + icon("list") + "Yhdistä toiseen tilaan</button>" : "") +
       (!obs.length ? '<button class="btn btn-danger" data-a="del">' + icon("trash") + "Poista tila</button>" : "") +
       "</div>",
       (el, close) => {
@@ -464,6 +500,7 @@
           k.tilat.filter((x) => x.kerrosId === t.kerrosId && aptOf(x) === old).forEach((x) => { x.tunnus = nw + x.tunnus.slice(old.length); });
           await Model.saveKohde(); App.render(); toast("Asunnon tunnus vaihdettu");
         });
+        on("yhd", async () => { close(); await yhdistaTila(t); });
         on("conf", async () => { confirmRoom(t, "kuitattu"); await Model.saveKohde(); close(); App.render(); toast("Vahvistettu"); });
         on("del", async () => {
           close();
@@ -476,6 +513,89 @@
       });
   }
 
+  /* K4.3: kaksi tilaa yhdeksi (esim. vahingossa kahdesti lisätty Makuuhuone). Kaikki viittaukset siirtyvät kohteeseen. */
+  function yhdistaTila(t) {
+    const k = S.kohde;
+    const muut = k.tilat.filter((x) => x.id !== t.id && x.kerrosId === t.kerrosId)
+      .sort((a, b) => (normName(a.nimi).replace(/\d+$/, "") === normName(t.nimi).replace(/\d+$/, "") ? 0 : 1) - (normName(b.nimi).replace(/\d+$/, "") === normName(t.nimi).replace(/\d+$/, "") ? 0 : 1));
+    return new Promise((resolve) => {
+      sheet("<h3>Yhdistä " + esc(Model.tilaNimi(t)) + "</h3>" +
+        '<p class="hint" style="margin:-4px 0 10px">Kirjaukset, yleiskuvat, muistiinpanot ja mittalaitteet siirtyvät valittuun tilaan, ja ' + esc(Model.tilaNimi(t)) + " poistetaan.</p>" +
+        '<div class="chips">' + muut.map((x) => '<button class="chip" data-kohde="' + x.id + '">' + esc(Model.tilaNimi(x)) + "</button>").join("") + "</div>" +
+        '<div class="row-btns" style="margin-top:14px"><button class="btn" data-close>Peruuta</button></div>',
+        (el, close) => {
+          el.addEventListener("click", async (e) => {
+            const b = e.target.closest("[data-kohde]"); if (!b) return;
+            const kohde = Model.tila(b.dataset.kohde); if (!kohde) return;
+            const vaihda = (sij) => { if (sij && sij.tilaId === t.id) sij.tilaId = kohde.id; };
+            for (const h of S.havainnot) { if (h.sijainti && h.sijainti.tilaId === t.id) { h.sijainti.tilaId = kohde.id; await Model.saveHavainto(h); } }
+            (k.yleiskuvat || []).forEach((y) => vaihda(y.sijainti));
+            (k.muistiinpanot || []).forEach((n) => vaihda(n.sijainti));
+            (k.seuranta || []).forEach((x) => { vaihda(x.sijainti); if (x.verrattuna === t.id) x.verrattuna = kohde.id; });
+            (k.lampokuvat || []).forEach((x) => { if (x.tilaId === t.id) x.tilaId = kohde.id; });
+            k.suunnitelma.forEach((p) => { if (p.tilaId === t.id) p.tilaId = kohde.id; });
+            (k.kerrokset || []).forEach((e2) => (e2.ovet || []).forEach((o) => { if (o.a === t.id) o.a = kohde.id; if (o.b === t.id) o.b = kohde.id; }));
+            if (!kohde.merkinta && t.merkinta) kohde.merkinta = t.merkinta;
+            k.tilat = k.tilat.filter((x) => x.id !== t.id);
+            await Model.saveKohde();
+            close(); App.render(); toast(Model.tilaNimi(t) + " yhdistetty: " + Model.tilaNimi(kohde)); resolve(kohde);
+          });
+        }, { onClose: () => resolve(null) });
+    });
+  }
+
+  /* K4.3: pohjakuvan kääntö 90° askelin. Kuva käännetään ja kaikki kerroksen merkinnät (tilat, alueet, ovet,
+     kirjausten ja mittalaitteiden kohdat, LK-merkinnät ja suunnat, pohjoinen) käännetään kuvan mukana. */
+  async function kaannaPohja(kerros, aste) {
+    aste = ((aste % 360) + 360) % 360;
+    if (!aste || !kerros.planId) return false;
+    const f = await DB.get("tiedostot", kerros.planId);
+    if (!f || !f.blob) return false;
+    const img = await createImageBitmap(f.blob);
+    const c = document.createElement("canvas"), sivu = aste === 180 ? 0 : 1;
+    c.width = sivu ? img.height : img.width; c.height = sivu ? img.width : img.height;
+    const g = c.getContext("2d");
+    g.translate(c.width / 2, c.height / 2); g.rotate(aste * Math.PI / 180); g.drawImage(img, -img.width / 2, -img.height / 2);
+    const blob = await new Promise((r) => c.toBlob(r, f.blob.type === "image/png" ? "image/png" : "image/jpeg", 0.92));
+    const T = (q) => { if (!q || q.x == null) return; const x = q.x, y = q.y;
+      if (aste === 90) { q.x = 1 - y; q.y = x; } else if (aste === 180) { q.x = 1 - x; q.y = 1 - y; } else { q.x = y; q.y = 1 - x; } };
+    const k = S.kohde, kid = kerros.id;
+    k.tilat.filter((t) => t.kerrosId === kid).forEach((t) => { T(t.pos); (t.alue || []).forEach(T); });
+    (kerros.ovet || []).forEach(T);
+    for (const h of S.havainnot) { if (h.sijainti && h.sijainti.kerrosId === kid && h.sijainti.piste) { T(h.sijainti.piste); await Model.saveHavainto(h); } }
+    (k.yleiskuvat || []).concat(k.muistiinpanot || [], k.seuranta || []).forEach((x) => { if (x.sijainti && x.sijainti.kerrosId === kid) T(x.sijainti.piste); });
+    (k.lampokuvat || []).forEach((x) => { if (x.kerrosId === kid) { T(x.piste); if (typeof x.suunta === "number") x.suunta = (x.suunta + aste) % 360; } });
+    if (typeof kerros.pohjoinen === "number") kerros.pohjoinen = (kerros.pohjoinen + aste) % 360;
+    const vanha = kerros.planId;
+    kerros.planId = await DB.putFile(k.id, blob, { kind: "pohja", kerrosId: kid });
+    kerros.w = c.width; kerros.h = c.height;
+    // PDF:n tekstikerros ja vektorisivu eivät enää vastaa kuvaa: pohjakuva on nyt kuva
+    kerros.planTexts = null;
+    if (kerros.planPdfId) { await DB.del("tiedostot", kerros.planPdfId); kerros.planPdfId = null; kerros.planPdfSivu = null; }
+    await DB.del("tiedostot", vanha);
+    tilaKartat.clear();
+    await Model.saveKohde();
+    return true;
+  }
+  /* Kysymys heti valokuvatun pohjan lisäyksen jälkeen: oikein päin? */
+  function kysyAsento(kerros) {
+    return new Promise((resolve) => {
+      let kierto = 0;
+      sheet("<h3>Onko pohjakuva oikein päin?</h3>" +
+        '<p class="hint" style="margin:-4px 0 10px">Tekstien pitää olla luettavissa. Kääntäminen myöhemmin onnistuu Pohjakuva-sivulta.</p>' +
+        '<div class="asento-kuva"><img data-img src="' + Model.url(kerros.planId) + '" alt="Pohjakuva"></div>' +
+        '<div class="row-btns" style="margin-top:12px"><button class="btn" data-k="-90">↺ Vasemmalle</button><button class="btn" data-k="180">Ylösalaisin</button><button class="btn" data-k="90">↻ Oikealle</button></div>' +
+        '<div class="row-btns" style="margin-top:8px"><button class="btn btn-primary" data-ok>Oikein päin</button></div>',
+        (el, close) => {
+          const img = el.querySelector("[data-img]");
+          el.querySelectorAll("[data-k]").forEach((b) => b.addEventListener("click", () => { kierto = (kierto + Number(b.dataset.k) + 360) % 360; img.style.transform = "rotate(" + kierto + "deg)"; }));
+          el.querySelector("[data-ok]").addEventListener("click", async () => {
+            if (kierto) { toast("Käännetään…", 2000); await kaannaPohja(kerros, kierto); }
+            close(kierto);
+          });
+        }, { onClose: (v) => resolve(v || 0) });
+    });
+  }
   /* Pohjakuvan kohta, jossa ei ole tilaa (K3.16, Teemu 7.12.2026: pohjakuvaan pitää voida merkitä ilman tiloja) */
   function kohtaToiminnot(kerros, p) {
     const k = S.kohde, xy = "&kerros=" + kerros.id + "&px=" + p.x.toFixed(4) + "&py=" + p.y.toFixed(4);
@@ -632,6 +752,7 @@
         (kerros.planId ? '<button class="btn btn-sm" data-a="detect">' + icon("list") + "Tunnista tilat pohjakuvasta</button>" : "") +
         (kerros.planId ? '<button class="btn btn-sm" data-a="pdf">' + icon("download") + "Lataa PDF merkinnöin</button>" : "") +
         (kerros.planId ? '<button class="btn btn-sm" data-a="setPlan">' + icon("image") + "Vaihda pohjakuva</button>" : "") +
+        (kerros.planId ? '<button class="btn btn-sm" data-a="kaanna">↻ Käännä pohjakuvaa</button>' : "") +
         '<button class="btn btn-sm" data-a="renameFloor">' + icon("edit") + "Nimeä kerros</button>" +
         '<button class="btn btn-sm btn-danger" data-a="delFloor">' + icon("trash") + "Poista kerros</button></div>";
     }
@@ -683,6 +804,7 @@
         setPlan(kerros);
       }
       else if (a === "detect") detectRooms(kerros, null, true);
+      else if (a === "kaanna") { await Model.ensureUrls([kerros.planId]); if (await kysyAsento(kerros)) { App.render(); toast("Pohjakuva käännetty merkintöineen"); } }
       else if (a === "addRoom") { const t = await roomSheet(null, kerros.id); if (t) { App.render(); if (kerros.planId) { placingRoom = t.id; App.render(); toast("Napauta tilan kohtaa pohjakuvassa, tai peruuta", 3000); } } }
       else if (a === "room") roomActions(Model.tila(b.dataset.id));
       else if (a === "cancelPlace") { placingRoom = null; App.render(); }
@@ -844,7 +966,8 @@
     // Tilakartta ennen merkkiä: merkki on sormen kokoinen ja voi ulottua seinän yli naapuritilaan
     const ker = Model.kerros(kerrosId), kuvasta = tilaKuvasta(kerrosId, p, img, ker && ker.planId);
     if (kuvasta) return kuvasta;
-    return opts.pin ? Model.tila(opts.pin) || null : null;
+    if (opts.pin) return Model.tila(opts.pin) || null;
+    return kasinTilaLahella(kerrosId, p);   // K4.3: käsin lisätyn tilan ympäristö kuuluu tilaan
   }
 
   /* opts: noPart (ei rakenneosaa), title, hint, mirExcept (mittalaite, jonka vanha merkki piilotetaan) */
@@ -855,7 +978,7 @@
     if (!s.kerrosId && k.kerrokset[0]) s.kerrosId = k.kerrokset[0].id;
     let showAll = false, query = "", zoomApi = null, focusNext = !!s.tilaId;
 
-    const ref = sheet("<div data-body></div>", null, {});
+    const ref = sheet("<div data-body></div>", null, { onClose: () => { if (opts.onClose) opts.onClose(); } });
     const el = ref.el;
     const roomChip = (t) => '<button class="chip" data-t="' + t.id + '" aria-pressed="' + (t.id === s.tilaId) + '">' + esc(Model.tilaNimi(t)) +
       (t.kerrosId !== s.kerrosId && k.kerrokset.length > 1 ? ' <span class="mp-tag">' + esc((Model.kerros(t.kerrosId) || {}).nimi || "") + "</span>" : "") + "</button>";
@@ -1041,5 +1164,5 @@
     });
   }
 
-  window.Plan = { rajaus, merkitse, merkinnatSvg, MW, tilaPisteessa, tilaKohdassa, esilaskeTilat, sisalla, view, locationSheet, kysyTila, luoTila, asetaPohja, detectRooms, searchRooms, recentRooms, roomActions, pinsHtml, detectRooms, reviewRooms, confirmRoom };
+  window.Plan = { kaannaPohja, kysyAsento, yhdistaTila, rajaus, merkitse, merkinnatSvg, MW, tilaPisteessa, tilaKohdassa, esilaskeTilat, sisalla, view, locationSheet, kysyTila, luoTila, asetaPohja, detectRooms, searchRooms, recentRooms, roomActions, pinsHtml, detectRooms, reviewRooms, confirmRoom };
 })();

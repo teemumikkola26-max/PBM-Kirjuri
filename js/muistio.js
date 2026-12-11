@@ -152,7 +152,8 @@
     return ns.map((n) => {
       const t = n.sijainti && n.sijainti.tilaId && Model.tila(n.sijainti.tilaId), e = n.sijainti && Model.kerros(n.sijainti.kerrosId);
       const d = new Date(n.luotu);
-      return { kirjattu: d.toISOString(), aika: d.getDate() + "." + (d.getMonth() + 1) + "." + d.getFullYear() + " klo " + d.getHours() + "." + String(d.getMinutes()).padStart(2, "0"), kerros: e ? e.nimi : null, tila: t ? Model.tilaNimi(t) : null, teksti: n.teksti };
+      return { kirjattu: d.toISOString(), aika: d.getDate() + "." + (d.getMonth() + 1) + "." + d.getFullYear() + " klo " + d.getHours() + "." + String(d.getMinutes()).padStart(2, "0"), kerros: e ? e.nimi : null, tila: t ? Model.tilaNimi(t) : null, teksti: n.teksti,
+        lahde: n.lahde === "tilaaja" ? "tilaaja kertoi" : "tutkija" };
     });
   }
 

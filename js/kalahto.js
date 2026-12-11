@@ -672,6 +672,22 @@
     paivita();
   }
 
-  window.KaLahto = { tila, tilaHtml, tarkistaOdottavat, siirra, kaLuo, tarkista, poimi, poimiPiirustus, lue, laji, OSAT, MATERIAALIT, kortti, lisaa, poista, lista, ehdotukset, kayta };
+  /* K4.3: piirustus tai asiakirja kohteessa kuvana (kamera tai galleria): tallennetaan lähtötiedoksi heti, ilman
+     tekstintunnistusta. Kulkee raportointipaketissa kansiossa lahtotiedot/ kuten muutkin asiakirjat. */
+  async function tallennaKuvina(tiedostot, laji) {
+    const k = App.S.kohde; siirra(k); k.lahtotiedot = k.lahtotiedot || [];
+    const n0 = k.lahtotiedot.filter((x) => x.tapa === "kuva").length, uudet = [];
+    for (let i = 0; i < tiedostot.length; i++) {
+      const f = tiedostot[i], pdf = f.type === "application/pdf";
+      const pvm = new Date(), nimi = f.name && !/^(image|blob)/i.test(f.name) ? f.name : "Piirustus_" + (n0 + i + 1) + "_" + pvm.getDate() + "." + (pvm.getMonth() + 1) + "." + pvm.getFullYear() + (pdf ? ".pdf" : ".jpg");
+      const tiedosto = await DB.putFile(k.id, f, { kind: "lahtotieto", nimi });
+      const rivi = { id: DB.uid("l_"), tiedosto, nimi, laji: laji || "Piirustus (kuva kohteessa)", tapa: "kuva", sivuja: 1, poimittu: 0, aika: Date.now() };
+      k.lahtotiedot.push(rivi); uudet.push(rivi);
+    }
+    k.lahtoTila = Object.assign({}, k.lahtoTila, { asiakirjat: Date.now() });
+    await App.Model.saveKohde();
+    return uudet;
+  }
+  window.KaLahto = { tallennaKuvina, tila, tilaHtml, tarkistaOdottavat, siirra, kaLuo, tarkista, poimi, poimiPiirustus, lue, laji, OSAT, MATERIAALIT, kortti, lisaa, poista, lista, ehdotukset, kayta };
 
 })();

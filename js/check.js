@@ -39,7 +39,7 @@
     S.havainnot.forEach((h) => {
       const m = M.menetelma(h.menetelma);
       // K3.21: tarkistuskohta lyhyesti ("kuva: paine-eromittarin lukema, varmista")
-      const puuttuu = havaintoAukot(h).map((x) => x.tyyppi === "kuvasta" && /\?$/.test(x.l) ? "varmista, näkyykö kuvassa " + Kuvasta.asetus(h, x.f).mita : x.l);
+      const puuttuu = purkuPuutteet(h);
       if (!puuttuu.length) return;
       out.push({
         tyyppi: "havainto", id: h.id, otsikko: nro(h) + " · " + [h.menetelma ? m.nimi + (h.kentat && h.kentat.tunnus ? " " + h.kentat.tunnus : "") : "", Model.sijaintiTeksti(h.sijainti)].filter(Boolean).join(" · "),
@@ -127,6 +127,22 @@
   }
   function havaintoPuutteet(h) { return havaintoAukot(h).map((x) => x.l); }
 
+  /* K5 (Purku): kirjauksen puutteet kentällä ja Purussa. Pakolliset tiedot kuten ennen, lisäksi
+     - kuvaus: havaintokirjauksessa (aistinvarainen, avaus, menetelmä puuttuu) on oltava sanelu tai kuittaus "Kuvat riittävät"
+       (Sodankylä 10.12.2026: kiireessä kirjauksiin jäi pelkkiä kuvia, eikä mikään muistuttanut)
+     - lukemat: Lukema-kuvat, joista arvoa ei ole näppäilty eikä kuitattu "ei näy kuvassa" */
+  const KUVAUS_MENETELMAT = ["aisti", "avaus", "muu"];
+  function purkuPuutteet(h) {
+    if (!h) return [];
+    const out = havaintoAukot(h).map((x) => x.tyyppi === "kuvasta" && /\?$/.test(x.l) ? "varmista, " + x.l.charAt(0).toLowerCase() + x.l.slice(1, -1) : x.l);
+    const kuvaus = !(h.sanelu || "").trim() && !(h.aanitteet || []).length && !h.kuvaRiittaa && h.kuvat.length;
+    const m = M.menetelma(h.menetelma);
+    if (kuvaus && (!h.menetelma || KUVAUS_MENETELMAT.includes(h.menetelma) || h.kaOsa || h.akkOsa) && !(m && m.lomake)) out.unshift("kuvaus");
+    const lk = (h.lukemat || []).filter((l) => (l.arvo == null || l.arvo === "") && !l.eiLuettavissa).length;
+    if (lk) out.push(lk === 1 ? "lukema" : lk + " lukemaa");
+    return out.filter((x, i, a) => a.indexOf(x) === i);
+  }
+
   function yhteenveto(list) {
     const n = (t) => list.filter((x) => x.tyyppi === t).length;
     const parts = [];
@@ -144,7 +160,7 @@
   async function view() {
     const k = S.kohde;
     const list = puutteet();
-    await Model.ensureUrls(list.filter((x) => x.tyyppi === "havainto").map((x) => { const h = Model.havainto(x.id); return h && h.kuvat[0]; }).filter(Boolean));
+    if (window.Purku) await Purku.valmistele();
     const cnt = { tarkastettu: 0, kirjauksia: 0, poikkeama: 0, ei_paasya: 0, rajattu: 0, ei_tutkittu: 0 };
     k.tilat.forEach((t) => { cnt[Model.tilaStatus(t)]++; });
     const rajattu = cnt.ei_paasya + cnt.rajattu + k.suunnitelma.filter((p) => p.pois).length;
@@ -154,7 +170,7 @@
     const groups = [
       ["perus", "Raportin perustiedot", (n) => n + " puuttuu"],
       ["kohta", "Suunnitelma", (n) => n + " kesken"],
-      ["havainto", "Kirjaukset", (n) => n + " puutteellinen"],
+      // K5: kirjaukset Purku-kortteina (purku.js)
       ["tila", "Tilat", (n) => n + " tutkimatta"],
       ["seuranta", "Olosuhdeseuranta", (n) => n + " puutteellinen"],
       ["lampo", "Lämpökuvaus", () => "täydennettävää"],
@@ -163,6 +179,7 @@
     ];
     let body = "";
     groups.forEach(([t, title, sel]) => {
+      if (t === "kohta" && window.Purku) body += Purku.html();   // perustietojen jälkeen: Tilaaja kertoi, seuranta, kirjaukset
       const items = list.filter((x) => x.tyyppi === t);
       if (!items.length) return;
       const auki = t === "perus" || items.length <= 3 && t !== "tila" || (t === "tila" && items.length <= 2);
@@ -187,13 +204,16 @@
     });
 
     const root = document.getElementById("app");
-    root.innerHTML = App.topbar({ title: "Viimeistele kohde", sub: "Tarkista ennen kuin lähdet", back: "#/k/" + k.id }) +
-      '<main class="view">' +
-      '<div class="ct-tiles">' + tile(S.havainnot.length, S.havainnot.length === 1 ? "kirjaus" : "kirjausta", "ok") + tile(list.length, "täydennettävää", list.length ? "warn" : "ok") + tile(rajattu, "rajattu", "skip") + "</div>" +
+    const pk = window.Purku ? Purku.lkm() : { n: S.havainnot.length, v: 0 };
+    root.innerHTML = App.topbar({ title: "Purku", sub: k.nimi + " · täydennä ja vie raportointiin", back: "#/k/" + k.id }) +
+      '<main class="view purku">' +
+      '<div class="pk-edistys"><div class="pk-palkki"><i style="width:' + (pk.n ? Math.round(pk.v / pk.n * 100) : 0) + '%"></i></div><span>' + pk.v + " / " + pk.n + " kirjausta valmiina</span></div>" +
+      '<div class="ct-tiles">' + tile(pk.n, pk.n === 1 ? "kirjaus" : "kirjausta", "ok") + tile(list.length, "täydennettävää", list.length ? "warn" : "ok") + tile(rajattu, "rajattu", "skip") + "</div>" +
       ((k.seuranta || []).filter((x) => x.nro && !x.loppu).length ? '<div class="alert info">' + icon("alert") + "<div><b>Seurannassa " + (k.seuranta || []).filter((x) => x.nro && !x.loppu).length +
         " mittalaitetta:</b> " + esc((k.seuranta || []).filter((x) => x.nro && !x.loppu).map((x) => Seuranta.tunnus(x)).join(", ")) + ". Muista noutaa laitteet ja merkitä Seuranta päättyi.</div></div>" : "") +
       (!k.suunnitelma.length ? '<div class="alert info">' + icon("alert") + "<div>Tutkimussuunnitelmaa ei ole kirjattu, joten tarkistus kattaa vain tilat ja kirjaukset.</div></div>" : "") +
-      (list.length ? body : '<div class="done-ok">' + icon("ok") + "Ei puutteita. Aineisto on valmis vietäväksi.</div>") +
+      (list.length || S.havainnot.length ? body : '<div class="done-ok">' + icon("ok") + "Ei puutteita. Aineisto on valmis vietäväksi.</div>") +
+      (!list.length && S.havainnot.length ? '<div class="done-ok">' + icon("ok") + "Ei puutteita. Aineisto on valmis vietäväksi.</div>" : "") +
       (cnt.kirjauksia ? '<section class="card"><div class="card-b"><p style="margin:0 0 10px"><b>' + cnt.kirjauksia + (cnt.kirjauksia === 1 ? " tilassa" : " tilassa") + " on kirjauksia.</b> Raportissa tila näkyy tarkastettuna vain, jos merkitset sen. Kirjaus yhdestä kohdasta ei tarkoita, että koko tila on tutkittu.</p>" +
         '<button class="btn btn-sm btn-block" data-a="tilatOk">' + icon("ok") + "Merkitse ne tarkastetuiksi kokonaan</button></div></section>" : "") +
       '<div style="margin-top:18px"><button class="btn btn-primary btn-block" data-a="' + (list.length ? "exportAnyway" : "export") + '">' + icon("download") + "Vie aineisto raportointiin</button>" +
@@ -201,7 +221,9 @@
       '<a class="btn btn-block" href="#/k/' + k.id + '/word" style="margin-top:10px">' + icon("list") + "Word-raportti yrityksen pohjasta</a>" +
       "</div></main>" + App.bottomnav("lahto");
 
+    const uudelleen = async () => { const y = window.scrollY; await view(); window.scrollTo(0, y); };
     root.onclick = async (e) => {
+      if (window.Purku && await Purku.click(e, root, uudelleen)) return;
       const b = e.target.closest("[data-a]");
       if (!b) return;
       const a = b.dataset.a, id = b.dataset.id;
@@ -265,5 +287,5 @@
     S.cleanup = () => { root.onclick = null; };
   }
 
-  window.Check = { puutteet, havaintoPuutteet, havaintoAukot, yhteenveto, view };
+  window.Check = { puutteet, havaintoPuutteet, havaintoAukot, purkuPuutteet, yhteenveto, view };
 })();

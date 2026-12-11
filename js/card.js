@@ -42,6 +42,8 @@
         f.o.map((o) => '<button type="button" class="chip' + (f.okv ? (o === f.okv ? " c-ok" : " c-note") : "") + '" data-a="chipv" data-k="' + f.k + '" data-v="' + esc(o) + '" aria-pressed="' + (o === val) + '">' + esc(o) + "</button>").join("") +
         (oma ? '<button type="button" class="chip" data-a="chipv" data-k="' + f.k + '" data-v="' + esc(val) + '" aria-pressed="true">' + esc(val) + "</button>" : "") +
         (vapaa(f) ? '<button type="button" class="chip chip-muu" data-a="muuarvo" data-k="' + f.k + '">Muu…</button>' : "") +
+        // K5: tarkastuslistan riville kuva suoraan (kamera avautuu tähän riviin)
+        (f.okv ? '<button type="button" class="chip chip-kamera" data-a="rivikuva" data-k="' + f.k + '" aria-label="Kuvaa rivi ' + esc(f.l) + '">' + icon("cam") + '<span data-rivin="' + f.k + '"></span></button>' : "") +
         "</div>" + nh + "</div>";
     }
     if (f.t === "select") {
@@ -380,6 +382,7 @@
         '<button type="button" class="btn dict-btn" data-dictbtn="sanelu" aria-label="Sanele: pidä pohjassa">' + icon("mic") + '<span data-dl="sanelu">Sanele</span></button>' +
         '<button class="btn btn-primary wide" data-a="valmis">' + icon("ok") + "Valmis</button></div>";
       bindDict();
+      root.querySelectorAll("[data-rivin]").forEach((x) => { const n = ((h.riviKuvat || {})[x.dataset.rivin] || []).length; x.textContent = n ? " " + n : ""; });
       UI.autogrow(root);
       const lisa = root.querySelector("[data-lisa]");
       if (lisa) lisa.addEventListener("toggle", () => { lisaAuki = lisa.open; });
@@ -812,6 +815,7 @@
         save(); paint(); toast(vis.length + " kohtaa merkitty kunnossa"); return;
       }
       if (a === "muuarvo") { muuArvo(M.kentta(h, b.dataset.k)); return; }
+      if (a === "rivikuva") { await Model.saveHavainto(h); location.hash = "#/k/" + k.id + "/kuvaus/" + h.id + "?rivi=" + encodeURIComponent(b.dataset.k); return; }
       if (a === "chipv") {
         const f = M.kentta(h, b.dataset.k);
         asetaValinta(f, h.kentat[b.dataset.k] === b.dataset.v ? "" : b.dataset.v);
