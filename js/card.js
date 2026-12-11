@@ -541,7 +541,7 @@
       return new Dictation({
         onCommit: (text) => {
           if (target === "aukko") return aukkoSanelu(text);
-          const kom = target === "sanelu" && window.Komennot ? Komennot.tulkitse(text) : null;
+          const kom = target === "sanelu" && window.Komennot && (!window.Asetukset || Asetukset.get("sanelu.komennot")) ? Komennot.tulkitse(text) : null;
           if (kom && kom.toiminto) {
             if (kom.toiminto === "kunnossa") toast(Taidot.kunnossa(h) + " kohtaa merkitty kunnossa");
             else if (/^tulos:/.test(kom.toiminto)) { h.tulos = kom.toiminto.slice(6); Auto.manual(h, "tulos"); }

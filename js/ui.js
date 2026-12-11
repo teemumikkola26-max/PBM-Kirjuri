@@ -2,7 +2,7 @@
    ui.js – yhteiset apuvälineet: kuvakkeet, escapointi, ikkunat, ilmoitukset
    ========================================================================= */
 /* Sovelluksen versio: nosta yhdessä sw.js:n CACHE-version kanssa. */
-window.APP_VERSION = "K5.0";
+window.APP_VERSION = "K5.1";
 
 (function () {
   "use strict";
@@ -75,7 +75,8 @@ window.APP_VERSION = "K5.0";
     el.classList.add("on");
     el.classList.toggle("top", !!document.querySelector(".cam"));
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove("on"), ms || 2200);
+    const kerroin = window.Asetukset ? parseFloat(Asetukset.get("ilm.kesto")) || 1 : 1;   // K5.1
+    toastTimer = setTimeout(() => el.classList.remove("on"), (ms || 2200) * kerroin);
   }
 
   /* Alhaalta nouseva ikkuna. bind(el, close) liittää tapahtumat.
@@ -236,8 +237,9 @@ window.APP_VERSION = "K5.0";
   function nro(n) {
     // K3.3: kentällä ei nimikirjaimia (TM-05); kirjaus tunnistetaan sisällöstä ja numerosta. Pilvikohteen tutkijakohtainen
     // sarja säilyy tietona (h.sarja), ja raportille numeroidaan uudelleen juoksevasti H01, H02 …
-    if (n && typeof n === "object") return "H" + String(n.nro || "?").padStart(2, "0");
-    return "H" + String(n).padStart(2, "0");
+    const v = n && typeof n === "object" ? (n.nro || "?") : n;
+    if (window.Asetukset && Asetukset.hNro) return Asetukset.hNro(v);   // K5.1: etuliite ja numeroiden määrä asetuksista
+    return "H" + String(v).padStart(2, "0");
   }
   const nroLyhyt = (h) => String(h.nro || "");
 

@@ -85,7 +85,7 @@
       if (!eiTunnistusta) App.render();
       // K4.3: valokuvattu pohja voi olla väärin päin (Sodankylä: ylösalaisin, tilojen nimiä ei saatu luettua)
       let kaannetty = 0;
-      if (!onPdf && !eiTunnistusta && !o.eiAsentoa) { await Model.ensureUrls([kerros.planId]); kaannetty = await kysyAsento(kerros); if (kaannetty) App.render(); }
+      if (!onPdf && !eiTunnistusta && !o.eiAsentoa && (!window.Asetukset || Asetukset.get("pohja.asento"))) { await Model.ensureUrls([kerros.planId]); kaannetty = await kysyAsento(kerros); if (kaannetty) App.render(); }
       if (kaannetty) { const ff = await DB.get("tiedostot", kerros.planId); blob = ff.blob; }
       if (!eiTunnistusta) await detectRooms(kerros, blob, false, !kaannetty && f.type && f.type.startsWith("image/") ? f : null);
       return true;
@@ -309,7 +309,9 @@
      Yleisimmät tilat yhdellä napautuksella, oma nimi tai lyhenne (VH2 -> Vaatehuone) tai lähin tila. */
   const YLEISET_TILAT = ["Olohuone", "Keittiö", "Makuuhuone", "Kylpyhuone", "Pesuhuone", "Sauna", "WC", "Eteinen", "Tuulikaappi", "Kodinhoitohuone", "Vaatehuone", "Varasto", "Tekninen tila", "Käytävä", "Porrashuone", "Toimisto", "Luokka", "Kellari", "Ullakko"];
   /* Etäisyys pohjakuvan suhteellisissa koordinaateissa (leveyden mittoina, kuvasuhde huomioiden) */
-  const LAHELLA = 0.12;
+  /* K5.1: etäisyydet asetuksista (prosenttia pohjakuvan leveydestä) */
+  const aset = (k, d) => { const v = window.Asetukset ? +Asetukset.get(k) : NaN; return isFinite(v) && v > 0 ? v / 100 : d; };
+  const lahella = () => aset("pohja.lahella", 0.12);
   function etaisyys(kerrosId, a, b) {
     const kk = Model.kerros(kerrosId), r = kk && kk.w && kk.h ? kk.h / kk.w : 1;
     return Math.hypot(a.x - b.x, (a.y - b.y) * r);
@@ -323,7 +325,7 @@
       pisteet.forEach((q) => ehd.push({ t, d: etaisyys(kerrosId, q, p) }));
     });
     ehd.sort((a, b) => a.d - b.d);
-    return ehd[0] && ehd[0].d < 0.06 ? ehd[0].t : null;
+    return ehd[0] && ehd[0].d < aset("pohja.osuma", 0.06) ? ehd[0].t : null;
   }
   /* Uusi tila tekstistä: "VH2", "A12 Luokka", "Luokka". Tunnus ja nimi erotetaan, lyhenne avataan sanastosta. */
   async function luoTila(txt, kerrosId, pos) {
@@ -345,8 +347,10 @@
        kauempana oleva saa numeron (Makuuhuone 2), jotta tilat erottuvat. */
     if (!tunnus) {
       const sama = S.kohde.tilat.filter((x) => x.kerrosId === kid && !x.tunnus && normName(x.nimi).replace(/\d+$/, "") === normName(nimi));
-      const lahella = pos && sama.filter((x) => x.pos).map((x) => ({ x, d: etaisyys(kid, x.pos, pos) })).sort((a, b) => a.d - b.d)[0];
-      if (lahella && lahella.d < LAHELLA) return lahella.x;
+      const lahin = pos && sama.filter((x) => x.pos).map((x) => ({ x, d: etaisyys(kid, x.pos, pos) })).sort((a, b) => a.d - b.d)[0];
+      const tapa = window.Asetukset ? Asetukset.get("pohja.samaNimi") : "lahin";
+      if (tapa === "sama" && sama.length) return lahin ? lahin.x : sama[0];
+      if (tapa !== "numeroi" && lahin && lahin.d < lahella()) return lahin.x;
       if (sama.length) { let n = sama.length + 1; while (S.kohde.tilat.some((x) => x.kerrosId === kid && normName(x.nimi) === normName(nimi + " " + n))) n++; nimi = nimi + " " + n; }
     }
     const t = { id: DB.uid("t_"), tunnus, nimi, kerrosId: kid, pos: pos ? { x: pos.x, y: pos.y } : null, merkinta: null,
@@ -358,7 +362,7 @@
 
   function kysyTila(p, kerrosId, lahimmat) {
     // K4.3: lähin jo lisätty tila ensin isona painikkeena (sama tila on tavallisin vastaus)
-    const sama = (lahimmat || []).filter((t) => t.pos && etaisyys(kerrosId, t.pos, p) < LAHELLA * 1.6)[0];
+    const sama = (lahimmat || []).filter((t) => t.pos && etaisyys(kerrosId, t.pos, p) < lahella() * 1.6)[0];
     lahimmat = (lahimmat || []).filter((t) => t !== sama);
     return new Promise((resolve) => {
       let done = false;

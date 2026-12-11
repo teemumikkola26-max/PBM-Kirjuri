@@ -68,6 +68,9 @@
           h.nro = S.kohde.seuraavaNro || 1;
           S.kohde.seuraavaNro = h.nro + 1;
           await Model.saveKohde();
+          // K5.1: ilman pilveä tekijä asetuksista, jotta kahden puhelimen kirjaukset voi yhdistää jälkikäteen
+          const nimi = window.Asetukset ? String(Asetukset.get("tutkija.nimi") || "").trim() : "";
+          if (nimi && Asetukset.get("tutkija.kirjaaja") && !h.tekijaNimi) { h.tekijaNimi = nimi; h.tekijaLyhenne = Asetukset.lyhenne(); }
         }
       }
       h.updated = Date.now();

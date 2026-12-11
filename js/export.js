@@ -212,7 +212,9 @@
       muoto: FORMAT,
       viety: new Date().toISOString(),
       keskenerainen: !!keskenerainen,
-      kohde: { nimi: k.nimi, osoite: k.osoite, projektinumero: k.projektinro, tutkija: k.tutkija, tutkimuspaiva: k.pvm },
+      kohde: { nimi: k.nimi, osoite: k.osoite, projektinumero: k.projektinro, tutkija: k.tutkija, tutkimuspaiva: k.pvm,
+        kirjaajat: Array.from(new Set(S.havainnot.map((h) => h.tekijaNimi).filter(Boolean))),   // K5.1: useampi puhelin
+        paketin_tekija: window.Asetukset ? String(Asetukset.get("tutkija.nimi") || "") || null : null },
       raportti: window.Raportit && Raportit.hae(k.raportti) ? Raportit.hae(k.raportti).nimi : null,
       ...(window.Tutkimukset && Tutkimukset.monta(k) ? { tutkimus: Tutkimukset.nimi(Tutkimukset.aktiivinen(k), k), muut_tutkimukset: muutTutkimukset(k) } : {}),
       tutkimussuunnitelma: k.suunnitelma.map((p) => ({
@@ -271,6 +273,7 @@
           kuvat_riittavat: !!h.kuvaRiittaa,
           jaettu_kirjauksesta: h.jaettu && h.jaettu.pari ? (Model.havainto(h.jaettu.pari) ? RN(Model.havainto(h.jaettu.pari)) : null) : null,
           kirjattu: new Date(h.created).toISOString(),
+          kirjaaja: h.tekijaNimi ? { nimi: h.tekijaNimi, lyhenne: h.tekijaLyhenne || null } : null,   // K5.1
           kirjattu_klo: kloTeksti(h.created)
         };
       }),
@@ -282,7 +285,7 @@
       }) : null,
       huomioitavaa_lahtotiedoista: (k.huomiot || []).length ? k.huomiot.map((h) => ({ teksti: h.teksti, lahde: h.lahde || undefined })) : null,
       yleiskuvat: (paths.yleiskuvat || []).length ? paths.yleiskuvat : null,
-      muistiinpanot: window.Muistio ? Muistio.vienti() : null,
+      muistiinpanot: window.Muistio ? (() => { const l = Muistio.vienti(); return l && window.Asetukset && !Asetukset.get("vienti.kuultua") ? l.filter((n) => n.lahde !== "tilaaja kertoi") : l; })() : null,
       kuntoarvio: window.Kuntoarvio && Kuntoarvio.aktiivinen() ? Kuntoarvio.vienti(RN, paths.lahto) : null,
       // Lähtötietojen perustiedot ilman kuntoarviota (esim. kuntotutkimus tai asuntokaupan kuntotarkastus)
       rakennuksen_perustiedot: window.Kuntoarvio && !Kuntoarvio.aktiivinen() && k.kuntoarvio && Object.keys(k.kuntoarvio.perustiedot || {}).length ? k.kuntoarvio.perustiedot : null,
@@ -350,7 +353,7 @@
       if (h.tunnistettu_sanelusta && h.tunnistettu_sanelusta.length) L.push("- Sovellus tunnisti sanelusta (tutkija ei muuttanut): " + h.tunnistettu_sanelusta.join(", "));
       if (s.pohjapiirros) L.push("- Pohjapiirroksessa: " + s.kerros + ", merkki " + h.tunnus);
       if (h.kuvat.length) L.push("- Kuvat: " + h.kuvat.join(", "));
-      if (h.kirjattu_klo) L.push("- Kirjattu: " + h.kirjattu_klo);
+      if (h.kirjattu_klo) L.push("- Kirjattu: " + h.kirjattu_klo + (h.kirjaaja ? " · kirjaaja " + h.kirjaaja.nimi : ""));
       (h.luetaan_kuvista || []).forEach((x) => L.push("- " + x.kentta + ": luetaan kuvasta" + (x.kuvat.length ? " " + x.kuvat.join(", ") : "") + " (" + x.mita + "; " + x.peruste + ")"));
       (h.lukemat_kuvista || []).forEach((x) => L.push("- Lukema" + (x.kentta ? " (" + x.kentta + ")" : "") + ": " + (x.arvo != null ? fmtNum(x.arvo) + (x.yksikko ? " " + x.yksikko : "") + " (tutkija näppäili kentällä)" : x.ei_luettavissa ? "ei luettavissa kuvasta" : "lue kuvasta" + (x.yksikko ? ", yksikkö " + x.yksikko : "")) + (x.kuva ? " · " + x.kuva : "")));
       (h.rivien_kuvat || []).forEach((x) => L.push("- Kuvat riville " + x.rivi + ": " + x.kuvat.join(", ")));
@@ -608,7 +611,13 @@
     "   Peruste kertoo, vahvistiko tutkija kuvan vai tunnistiko Kirjuri kuvasta\n" +
     "   välineen. Jos arvo ei erotu kuvasta, merkitse se puuttuvaksi (punainen).\n" +
     "   Kirjattu arvo voittaa aina kuvan; jos ne poikkeavat, nosta ristiriita\n" +
-    "   tarkistettavaksi. Kertamittauksen ajankohta on kohdassa kirjattu_klo.\n";
+    "   tarkistettavaksi. Kertamittauksen ajankohta on kohdassa kirjattu_klo.\n" +
+    "24. Kaksi tutkijaa eri puhelimilla (kirjaaja, kohde.kirjaajat, kohde.paketin_tekija):\n" +
+    "   ilman pilvipalvelua kumpikin puhelin tekee oman raportointipaketin. Yhdistä\n" +
+    "   paketit kirjausajan (kirjattu) mukaan ja numeroi kirjaukset uudelleen\n" +
+    "   juoksevasti. Mittauspisteiden ja näytteiden tunnukset (RA, RH, MIK …) ovat\n" +
+    "   kentällä merkittyjä, eikä niitä muuteta; puhelimilla on omat numeroalueet.\n" +
+    "   Tilat tunnistetaan nimestä; samaa tilaa voi olla kummassakin paketissa.\n";
 
   /* Viennin ajankohta: etusivu muistuttaa, jos kohteessa on vientiä uudempia muutoksia (puhelimen
      katoaminen tai rikkoutuminen ei vie kenttäpäivän työtä) */
@@ -743,7 +752,11 @@
 
       const blob = await zip.generateAsync({ type: "blob", compression: "STORE" });
       const tutk = window.Tutkimukset && Tutkimukset.monta(k) ? "_" + safe(Tutkimukset.nimi(Tutkimukset.aktiivinen(k), k)) : "";
-      const name = safe(k.nimi) + tutk + "_" + (k.pvm || new Date().toISOString().slice(0, 10)) + ".zip";
+      // K5.1: tiedostonimi asetuksista ({kohde}{tutkimus}_{pvm} …)
+      const malli = (window.Asetukset && Asetukset.get("vienti.nimi")) || "{kohde}{tutkimus}_{pvm}";
+      const arvot = { kohde: safe(k.nimi), tutkimus: tutk, pvm: k.pvm || new Date().toISOString().slice(0, 10), tutkija: k.tutkija ? safe(k.tutkija) : "", projektinro: k.projektinro ? safe(k.projektinro) : "",
+        lyhenne: window.Asetukset && Asetukset.lyhenne() ? safe(Asetukset.lyhenne()) : "" };
+      const name = (malli.replace(/\{(\w+)\}/g, (m, x) => x in arvot ? arvot[x] : "").replace(/[\\/:*?"<>|]+/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "") || safe(k.nimi) || "kirjuri") + ".zip";
       const file = new File([blob], name, { type: "application/zip" });
 
       // Puhelimessa jakovalikko (esim. sähköposti, Teams, Tiedostot), muuten lataus.

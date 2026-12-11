@@ -179,7 +179,7 @@
 
     _startSpeech(restart) {
       const rec = new SR();
-      rec.lang = "fi-FI";
+      rec.lang = (window.Asetukset && Asetukset.get("sanelu.kieli")) || "fi-FI";   // K5.1
       if (MODE === "laite") { rec.processLocally = true; LS.set("ks.sr.kesken", "sanelu"); setTimeout(() => LS.set("ks.sr.kesken", null), 4000); }   // ääni ei lähde puhelimesta
       rec.continuous = true;
       rec.interimResults = true;

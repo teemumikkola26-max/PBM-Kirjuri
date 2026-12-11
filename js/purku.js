@@ -18,7 +18,8 @@
   let jakoId = null;          // kirjaus, jota jaetaan (napautetaan kuvaa, josta uusi alkaa)
   let kumoa = null;           // { teksti, havainnot: [kopio], olemassa: Set, aika }
   let kumoaAjastin = null;
-  const auki = new Set();     // valmiit kortit, jotka on avattu muokattaviksi tässä näkymässä
+  const auki = new Set();
+  const aset = (k, d) => (window.Asetukset ? Asetukset.get(k) : d);   // K5.1     // valmiit kortit, jotka on avattu muokattaviksi tässä näkymässä
 
   const YKS = ["% RH", "°C", "paino-%", "Pa", "digit"];
   const YKS_MENETELMA = { "Pa": "paine", "paino-%": "puukosteus", "digit": "pintakosteus" };
@@ -76,7 +77,7 @@
     else if (h.kuvaRiittaa) html += '<p class="pk-kuvaus hint">Kuvat riittävät (ei sanelua).</p>';
     if (!ok) {
       html += '<div class="pk-napit"><button class="btn" data-pk="kuvaus" data-id="' + h.id + '">' + icon("mic") + ((h.sanelu || "").trim() ? "Lisää kuvaukseen" : "Kirjoita / sanele") + "</button>" +
-        (pu.includes("kuvaus") ? '<button class="btn" data-pk="riittaa" data-id="' + h.id + '">Kuvat riittävät</button>' : "") +
+        (pu.includes("kuvaus") && aset("purku.riittaa", true) ? '<button class="btn" data-pk="riittaa" data-id="' + h.id + '">Kuvat riittävät</button>' : "") +
         (pu.length ? '<button class="btn" data-pk="avaa" data-id="' + h.id + '">Avaa ›</button>' : '<button class="btn btn-ok" data-pk="valmis" data-id="' + h.id + '">' + icon("ok") + "Valmis</button>") + "</div>";
       if (pu.length) html += '<p class="pk-puute">Puuttuu: ' + esc(pu.join(", ")) + "</p>";
     } else if (auki.has(h.id)) html += '<div class="pk-napit"><button class="btn" data-pk="avaa" data-id="' + h.id + '">Avaa koko kirjaus ›</button><button class="btn" data-pk="sulje" data-id="' + h.id + '">Sulje</button></div>';
@@ -104,10 +105,14 @@
   function html() {
     const hs = S.havainnot.slice().sort((a, b) => (a.created || 0) - (b.created || 0));
     const kesken = hs.filter((h) => !valmis(h) || auki.has(h.id) || jakoId === h.id), valmiit = hs.filter((h) => valmis(h) && !auki.has(h.id) && jakoId !== h.id);
+    // K5.1: järjestys ja valmiiden näkyminen asetuksista
+    const jarj = aset("purku.jarjestys", "kesken"), nayta = aset("purku.valmiit", "erillaan");
+    const valmiitHtml = !valmiit.length ? "" : nayta === "piilossa" ? '<p class="hint" style="margin:8px 2px">Valmiita kirjauksia ' + valmiit.length + " (piilotettu asetuksista).</p>"
+      : '<details class="pk-valmiit"' + (kesken.length && nayta !== "auki" ? "" : " open") + "><summary>Valmiit kirjaukset (" + valmiit.length + ")</summary>" + valmiit.map(kortti).join("") + "</details>";
     return kuultuKortti() + seurantaKortti() +
       (hs.length ? '<section class="pk-osio"><h2>Kirjaukset <span class="meta">' + kesken.length + " täydennettävää · " + valmiit.length + " valmiina</span></h2>" +
-        (kesken.length ? kesken.map(kortti).join("") : '<div class="done-ok">' + icon("ok") + "Kaikki kirjaukset valmiina.</div>") +
-        (valmiit.length ? '<details class="pk-valmiit"' + (kesken.length ? "" : " open") + "><summary>Valmiit kirjaukset (" + valmiit.length + ")</summary>" + valmiit.map(kortti).join("") + "</details>" : "") +
+        (jarj === "aika" ? hs.map(kortti).join("")
+          : (kesken.length ? kesken.map(kortti).join("") : '<div class="done-ok">' + icon("ok") + "Kaikki kirjaukset valmiina.</div>") + valmiitHtml) +
         "</section>" : "") +
       '<div class="pk-kumoa" data-pkkumoa><span data-pkkt></span><button data-pk="kumoa">Kumoa</button></div>';
   }
@@ -121,7 +126,7 @@
     const el = root.querySelector("[data-pkkumoa]"); if (!el || !kumoa) return;
     el.querySelector("[data-pkkt]").textContent = kumoa.teksti;
     el.classList.add("on");
-    clearTimeout(kumoaAjastin); kumoaAjastin = setTimeout(() => { el.classList.remove("on"); kumoa = null; }, 6000);
+    clearTimeout(kumoaAjastin); kumoaAjastin = setTimeout(() => { el.classList.remove("on"); kumoa = null; }, (+aset("purku.kumoa", 6) || 6) * 1000);
   }
   async function kuvienOmistaja(h) {
     for (const id of h.kuvat) { try { const r = await DB.get("tiedostot", id); if (r && r.havaintoId !== h.id) { r.havaintoId = h.id; await DB.put("tiedostot", r); } } catch (e) { /* ohita */ } }
@@ -240,7 +245,7 @@
     UI.sheet('<h3>Lukema kuvasta</h3><div class="pk-lukema-kuva"><img src="' + Model.url(id) + '" alt=""></div>' +
       '<div style="display:flex;gap:8px;margin-top:10px"><input data-la inputmode="decimal" placeholder="esim. 88,8" value="' + esc(l.arvo != null ? String(l.arvo).replace(".", ",") : "") + '" style="flex:1;min-width:0;font-size:20px;font-weight:700">' +
       '<select data-ly>' + YKS.map((y) => "<option" + (y === l.yks ? " selected" : "") + ">" + esc(y) + "</option>").join("") + "</select></div>" +
-      '<div class="row-btns" style="margin-top:12px"><button class="btn" data-ei>Ei näy kuvassa</button><button class="btn btn-primary" data-ok>Tallenna</button></div>',
+      '<div class="row-btns" style="margin-top:12px">' + (aset("lukema.eiNay", true) ? '<button class="btn" data-ei>Ei näy kuvassa</button>' : "") + '<button class="btn btn-primary" data-ok>Tallenna</button></div>',
       (el, close) => {
         setTimeout(() => el.querySelector("[data-la]").focus(), 60);
         el.querySelector("[data-ok]").addEventListener("click", async () => {
@@ -248,7 +253,7 @@
           if (v) { l.arvo = v; l.yks = el.querySelector("[data-ly]").value; l.eiLuettavissa = false; await Model.saveHavainto(h); }
           close(); paivita();
         });
-        el.querySelector("[data-ei]").addEventListener("click", async () => { l.eiLuettavissa = true; l.arvo = null; await Model.saveHavainto(h); close(); paivita(); });
+        if (el.querySelector("[data-ei]")) el.querySelector("[data-ei]").addEventListener("click", async () => { l.eiLuettavissa = true; l.arvo = null; await Model.saveHavainto(h); close(); paivita(); });
       });
   }
   async function asetaMenetelma(h, id) {

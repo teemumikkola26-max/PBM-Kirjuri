@@ -387,6 +387,8 @@
 
   /* ---------- Juokseva tunnus (M1 -> M2, RA1 -> RA2) ---------- */
   const TUNNUS_PREFIX = { rh: "M", avaus: "RA", nayte: "MIK", merkkiaine: "MAK", viilto: "VM", hetkkost: "HM", vetokoe: "MP" };
+  /* K5.1: tunnusten numeroalue (toisen tutkijan puhelimessa esim. 51 -> RA51, MIK51) */
+  function alkuNro() { return Math.max(1, parseInt(window.Asetukset ? Asetukset.get("tunnus.alku") : 1, 10) || 1); }
   function autoTunnus(h) {
     const m = M.menetelma(h.menetelma);
     const f = m.kentat.find((x) => x.k === "tunnus" && x.t === "text");
@@ -399,7 +401,7 @@
     if (tyyppiPrefix) {
       const re = new RegExp("^" + tyyppiPrefix + "(\\d+)$", "i");
       const mx = used.reduce((a, u) => { const q = String(u).match(re); return q ? Math.max(a, +q[1]) : a; }, 0);
-      const v = tyyppiPrefix + (mx + 1);
+      const v = tyyppiPrefix + Math.max(mx + 1, alkuNro());
       if (h.kentat.tunnus === v || (h.kentat.tunnus && String(h.kentat.tunnus).startsWith(tyyppiPrefix) && /^\D+\d+$/.test(h.kentat.tunnus) && String(h.kentat.tunnus).match(/^\D+/)[0] === tyyppiPrefix)) return false;
       h.kentat.tunnus = v; h.auto = Object.assign({}, h.auto, { tunnus: true }); return true;
     }
@@ -409,7 +411,7 @@
       const mm = u.match(/^(.*?)(\d+)\s*$/);
       if (mm) { const n = parseInt(mm[2], 10); if (n >= max) { max = n; prefix = mm[1] || prefix; } }
     });
-    const val = prefix + (max + 1);
+    const val = prefix + Math.max(max + 1, alkuNro());
     if (h.kentat.tunnus === val) return false;
     h.kentat.tunnus = val;
     h.auto = Object.assign({}, h.auto, { tunnus: true });

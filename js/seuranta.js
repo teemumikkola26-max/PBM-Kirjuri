@@ -19,12 +19,13 @@
   "use strict";
   const { icon, esc, toast, confirmSheet } = UI;
   const { S, Model } = App;
-  const PREFIX = "MIR";
+  const PREFIX_OLETUS = "MIR";
+  const pf = () => (window.Asetukset && String(Asetukset.get("seuranta.etuliite") || "").trim()) || PREFIX_OLETUS;   // K5.1
   const MAXNRO = 99;
 
   const list = () => (S.kohde.seuranta = S.kohde.seuranta || []);
   const laite = (id) => list().find((x) => x.id === id) || null;
-  const tunnus = (x) => (x && x.nro ? PREFIX + x.nro : "");
+  const tunnus = (x) => (x && x.nro ? pf() + x.nro : "");
   const sorted = () => list().slice().sort((a, b) => (a.nro || 999) - (b.nro || 999) || a.created - b.created);
   const tyhja = (x) => !x.nro && !x.kuvat.length && !x.sijainti.tilaId && !x.sijainti.piste;
 
@@ -136,7 +137,7 @@
       '<section class="card"><div class="card-h"><h2>Mittalaitteet</h2><span class="meta">' + all.length + "</span></div>" +
       (all.map(row).join("") || '<div class="empty">Ei vielä mittalaitteita. Lisää laite: tunnus, kuva sijoittelusta ja kohta pohjakuvassa.</div>') +
       "</section>" +
-      '<p class="hint" style="margin:0 2px 90px">Kirjaa laitteen tunnus (' + PREFIX + "1–" + PREFIX + MAXNRO + "), tila, merkintä pohjakuvaan ja kuva sijoittelusta. Kuvat ovat poishakua varten, eivätkä ne mene raportille. Mittausdata tulee mittalaitteiden pilvipalvelusta.</p>" +
+      '<p class="hint" style="margin:0 2px 90px">Kirjaa laitteen tunnus (' + pf() + "1–" + pf() + MAXNRO + "), tila, merkintä pohjakuvaan ja kuva sijoittelusta. Kuvat ovat poishakua varten, eivätkä ne mene raportille. Mittausdata tulee mittalaitteiden pilvipalvelusta.</p>" +
       "</main>" +
       '<a class="fab" href="#/k/' + k.id + '/seuranta/uusi">' + icon("plus") + "Lisää mittalaite</a>" + App.bottomnav("kohde");
 
@@ -171,7 +172,7 @@
         '<main class="view no-nav">' +
         '<section class="card"><div class="card-b" style="padding-top:14px">' +
           '<label class="field" style="margin:0"><span>Mittalaitteen tunnus</span>' +
-          '<div class="mir-in"><b>' + PREFIX + '</b><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-nro value="' + (x.nro || "") + '" placeholder="1–' + MAXNRO + '" aria-label="Tunnuksen numero" autocomplete="off"></div></label>' +
+          '<div class="mir-in"><b>' + pf() + '</b><input type="text" inputmode="numeric" pattern="[0-9]*" maxlength="2" data-nro value="' + (x.nro || "") + '" placeholder="1–' + MAXNRO + '" aria-label="Tunnuksen numero" autocomplete="off"></div></label>' +
           '<div class="hint" data-nromsg style="margin:6px 0 0"></div>' +
         "</div></section>" +
         '<section class="card"><div class="card-h"><h2>Kuva sijoittelusta</h2><span class="meta">' + x.kuvat.length + "</span></div><div class=\"card-b\">" +
@@ -184,7 +185,7 @@
           '<button class="seur-loc' + (t ? "" : " missing") + '" data-a="sijainti">' + icon("pin") + '<span class="grow" style="text-align:left"><b>' + esc(t ? Model.tilaNimi(t) : "Valitse tila ja kohta") + "</b>" +
             (e ? '<span class="sub">' + esc(e.nimi + (x.sijainti.piste ? " · merkitty pohjakuvaan" : " · kohta merkitsemättä")) + "</span>" : "") + "</span></button>" +
           (e && e.planId && x.sijainti.piste ? '<div class="plan-wrap seur-mini" data-mini><img src="' + Model.url(e.planId) + '" alt="" draggable="false">' +
-            pinsHtml(e.id, { except: x.id, dim: true }) + '<span class="pin mir sel" style="left:' + (x.sijainti.piste.x * 100) + "%;top:" + (x.sijainti.piste.y * 100) + '%">' + esc(tunnus(x) || PREFIX) + "</span></div>" : "") +
+            pinsHtml(e.id, { except: x.id, dim: true }) + '<span class="pin mir sel" style="left:' + (x.sijainti.piste.x * 100) + "%;top:" + (x.sijainti.piste.y * 100) + '%">' + esc(tunnus(x) || pf()) + "</span></div>" : "") +
         "</div></section>" +
         '<section class="card"><div class="card-h"><h2>Mitä mittari mittaa?</h2></div><div class="card-b">' +
           '<div class="chips"><button class="chip" data-a="suure" data-v="olosuhteet" aria-pressed="' + !onPaine(x) + '">Olosuhteet (T, RH, CO2)</button>' +
@@ -215,12 +216,12 @@
     function checkNro(v) {
       const msg = root.querySelector("[data-nromsg]");
       const n = parseInt(v, 10);
-      if (!v) { msg.textContent = "Laitteen oma numero, esim. 12 → " + PREFIX + "12."; msg.style.color = ""; return null; }
+      if (!v) { msg.textContent = "Laitteen oma numero, esim. 12 → " + pf() + "12."; msg.style.color = ""; return null; }
       if (!/^\d{1,2}$/.test(v) || n < 1 || n > MAXNRO) { msg.textContent = "Numero väliltä 1–" + MAXNRO + "."; msg.style.color = "var(--note-line)"; return false; }
       const dup = list().find((y) => y.nro === n && y.id !== x.id);
       if (dup) {
         const dt = Model.tila(dup.sijainti.tilaId);
-        msg.textContent = PREFIX + n + " on jo kirjattu" + (dt ? " (" + Model.tilaNimi(dt) + ")" : "") + ". Tarkista numero.";
+        msg.textContent = pf() + n + " on jo kirjattu" + (dt ? " (" + Model.tilaNimi(dt) + ")" : "") + ". Tarkista numero.";
         msg.style.color = "var(--note-line)"; return false;
       }
       msg.textContent = ""; msg.style.color = ""; return n;
@@ -345,5 +346,5 @@
     if (S.kohde.pilvi && window.Sync) Sync.soon();
     return x;
   }
-  window.Seuranta = { view, pinsHtml, kohdeCard, kohdeRivi, puutteet, tunnus, list, sorted, PREFIX, onSeuranta, kirjauksesta, suuntaLause, suuntaRivi, suuntaSanelusta, onPaine, verrNimi };
+  window.Seuranta = { view, pinsHtml, kohdeCard, kohdeRivi, puutteet, tunnus, list, sorted, get PREFIX() { return pf(); }, onSeuranta, kirjauksesta, suuntaLause, suuntaRivi, suuntaSanelusta, onPaine, verrNimi };
 })();

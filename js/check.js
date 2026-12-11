@@ -140,6 +140,15 @@
     if (kuvaus && (!h.menetelma || KUVAUS_MENETELMAT.includes(h.menetelma) || h.kaOsa || h.akkOsa) && !(m && m.lomake)) out.unshift("kuvaus");
     const lk = (h.lukemat || []).filter((l) => (l.arvo == null || l.arvo === "") && !l.eiLuettavissa).length;
     if (lk) out.push(lk === 1 ? "lukema" : lk + " lukemaa");
+    // K5.1: mitkä asiat lasketaan puutteiksi (asetukset)
+    const sal = window.Asetukset ? Asetukset.get("purku.puutteet") : null;
+    if (sal && sal.length < 7) {
+      const luokka = {};
+      havaintoAukot(h).forEach((x) => { const l = x.tyyppi === "kuvasta" && /\?$/.test(x.l) ? "varmista, " + x.l.charAt(0).toLowerCase() + x.l.slice(1, -1) : x.l;
+        luokka[l] = ["tila", "menetelma", "kuvasta", "tyyppikilpi"].includes(x.tyyppi) ? x.tyyppi : "kentat"; });
+      luokka.kuvaus = "kuvaus";
+      return out.filter((x, i, a) => a.indexOf(x) === i).filter((x) => sal.includes(luokka[x] || (/lukema/.test(x) ? "lukemat" : "kentat")));
+    }
     return out.filter((x, i, a) => a.indexOf(x) === i);
   }
 
