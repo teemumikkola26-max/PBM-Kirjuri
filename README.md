@@ -4,7 +4,7 @@ PBM Rakennustutkimuksen kenttäsovellus kuntotutkimuksiin, katselmuksiin, kuntoa
 
 Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 
-## Tila: versio K5.0
+## Tila: versio K5.1
 
 | Valmis | Kuvaus |
 |---|---|
@@ -73,6 +73,10 @@ Osa RTA-opinnäytetyön kehitystyötä (Teemu Mikkola, 2026).
 | Tilat ja pohjakuva (K4.3) | Sijaintia valittaessa lähin tila näkyy ensin ("Sama tila: X"). Saman nimisen tilan luonti lähellä käyttää olemassa olevaa, kauempana numeroi (Makuuhuone 2). Käsin lisätty tila ilman aluetta osuu 0,06:n säteellä. Tilan toiminnoissa **Yhdistä toiseen tilaan** siirtää kaikki viittaukset. Pohjakuva voidaan **kääntää** (90°, 180°, 270°); kuvana tuodusta pohjasta kysytään asento. Koordinaatit käännetään mukana |
 | Piirustukset ja asiakirjat (K5.0) | Lisää toimintoja → Piirustukset ja asiakirjat: piirustuksen kuvaus, kuva tai PDF galleriasta lähtötiedoiksi (`tapa: kuva`, ei tekstintunnistusta). VSS ym. tarkastuslistan rivillä kamerasiru: kuva menee suoraan riville (`h.riviKuvat`) |
 | Vanhat testit (K5.0) | `tests/k5yhteensopivuus.py` ohjaa vanhojen testien kirjoituksen ja Valmis-painalluksen kameran piilotettuihin kenttiin, joten kirjauslogiikan testit toimivat edelleen. Uuden käyttöliittymän testit: `tests/test_k50.py` |
+| Asetukset (K5.1) | `js/asetukset.js`, #/asetukset. Lähes kaikki toiminta säädettävissä ilman koodimuutoksia; oletukset = aiempi toiminta. Haku, Tärkeimmät-kortti ja osiot: Tutkija ja tunnukset, Täytetään sanelusta ja kuvasta, Kamera, Lukemat/näytteet/seuranta, Sanelu, Pikavalinta, Purku, Pohjakuva ja tilat, Raportointipaketti, Ulkoasu, Edistyneet. Tyypit: kyllä/ei, valinta, numero (−/+ ja rajat), teksti, lista, monivalinta, väri, CSS. Muutettu-merkintä ja palautus asetus- ja osiokohtaisesti. **Profiilit** (Tallenna nimellä, Ota käyttöön), **vienti ja tuonti tiedostona** (.json) sekä tekstinä; tuonti tarkistaa arvot. Henkilökohtaiset (oma nimi, nimikirjaimet, numeroalue) eivät siirry profiileihin eikä tiedostoihin. Testi `tests/test_k51.py` |
+| Kaksi tutkijaa ilman pilveä (K5.1) | Oma nimi asetuksista tallentuu kirjauksen tekijäksi (`h.tekijaNimi`, `h.tekijaLyhenne`); raportointipaketissa `kirjaaja`, `kohde.kirjaajat`, `kohde.paketin_tekija` ja LUE_MINUT kohta 24 (pakettien yhdistäminen). **Tunnukset alkavat numerosta** (esim. 51 → RA51, RH51, MIK51) estää päällekkäiset tunnukset kahdessa puhelimessa |
+| Säädettävät toiminnot (K5.1) | Kirjausnumeron etuliite ja numeroiden määrä (H01/K001), seurantalaitteen etuliite (MIR), kameran alkutyyppi, näkyvät kuvatyypit (automaattinen / + valitut / vain valitut), Kirjoita/sanele-painikkeen toiminta ja pitoaika, kuvan koko 4096 px ja laatu 97 %, salama kuten viimeksi, zoomin vetoherkkyys, Kuultua- ja minne-rivin piilotus, ehdotukset ja Mittalaite?-ehdotus, selitysten ja opastuksen määrä, lukeman yksiköt ja oletus, näytetyyppien ja materiaalien pikavalinnat, sanelun kieli ja puhekomennot, puutteiksi laskettavat asiat, Purun järjestys, valmiiden näkyminen ja Kumoa-aika, Kuvat riittävät ja Ei näy kuvassa -painikkeet, pohjakuvan asentokysely, Sama tila -etäisyys, käsin lisätyn tilan osumasäde, saman nimen käsittely, paketin tiedostonimi ({kohde} {tutkimus} {pvm} {tutkija} {projektinro} {lyhenne}) ja Kuultua-muistiinpanot paketissa, tekstikoko, painikekoko, korostusväri, korkea kontrasti, animaatiot, ilmoitusten kesto |
+| Edistyneet asetukset (K5.1) | **Tekstien korvaukset** (`Purku = Viimeistele`, `~kirjaus = havainto` sanatasolla; tekstikenttiin ja tallennettuihin tietoihin ei kosketa), **piilotettavat näkymän osat** CSS-valitsimilla (virheellinen valitsin ohitetaan) ja **oma CSS** |
 
 Periaate: uudet toimintatavat tuodaan taitoina, menetelmät ja kentät Menetelmät-sivulla ja raporttipohjat Word-tiedostoina. Sovelluksen koodia muutetaan vain, kun tarvitaan kokonaan uusi rakennuspalikka.
 
