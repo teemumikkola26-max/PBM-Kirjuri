@@ -2,6 +2,7 @@
 näytön kuvasta, joten kuvassa näkyvä tieto on tarkistuskohta: kirjaus on kunnossa, kun lukema on kirjattu TAI
 kuvassa on tiedon näyttävä kuva (kuvatunnistus tai tutkijan vahvistus "Näkyy kuvassa").
 Ajo: python3 tests/test_k321.py"""
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from k5yhteensopivuus import asenna
 import asyncio, subprocess, sys, time, os, json, zipfile
 from playwright.async_api import async_playwright
 T = os.path.dirname(os.path.abspath(__file__)); JUURI = os.path.dirname(T); OUT = T + "/kuvat"; os.makedirs(OUT, exist_ok=True)
@@ -30,7 +31,7 @@ async def main():
         U = f"http://localhost:{P1}/index.html"
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, service_workers="block", accept_downloads=True)
         await ctx.add_init_script(ALKU)
-        pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg = await ctx.new_page(); asenna(pg); pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(U); await pg.wait_for_timeout(900)
         await pg.click('[data-act="newKohde"]'); await pg.wait_for_timeout(500)
         async with pg.expect_file_chooser() as fc:

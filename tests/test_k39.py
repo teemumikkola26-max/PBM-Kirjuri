@@ -1,5 +1,6 @@
 """K3.9: kuvista oppiminen (paikallinen malli, ei ulkoisia yhteyksiä), Mittalaite-tila kamerasta,
 tunnistus Täydennä tiedot -näkymässä tekstin korjauksen jälkeen. Ajo: python3 tests/test_k39.py [lahtotiedot.zip]"""
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from k5yhteensopivuus import asenna
 import asyncio, subprocess, sys, time, os, re, glob
 from playwright.async_api import async_playwright
 T = os.path.dirname(os.path.abspath(__file__)); JUURI = os.path.dirname(T); OUT = T + "/kuvat"; os.makedirs(OUT, exist_ok=True)
@@ -48,7 +49,7 @@ async def main():
         pyynnot = []
         await ctx.route("**/lib/kuvamalli/pohja.json", lambda r: r.abort())   # K3.10: tämä testi koskee puhelimen omaa oppimista (pohja: test_k310)
         ctx.on("request", lambda r: pyynnot.append(r.url))
-        pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg = await ctx.new_page(); asenna(pg); pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(U); await pg.wait_for_timeout(900)
         await pg.evaluate("() => { " + KUVA_JS + " }")  # CSP estää inline-skriptit: evaluate
 
@@ -140,27 +141,27 @@ async def main():
         eh = await pg.inner_text("[data-ehd]")
         check("loggerin kuva kysyy: Mittalaite?", "Mittalaite?" in eh, eh.replace("\n", " | "))
         await pg.screenshot(path=OUT + "/k39_02_mittalaite_kysymys.png")
-        await pg.click('[data-c="laite"]'); await pg.wait_for_timeout(700)
-        check("napautus vaihtaa Mittalaite-tilaan", await pg.locator(".cam.mode-laite").count() == 1)
-        await pg.fill("[data-text]", "Loggeri 7 hyllyn päälle 1,5 m"); await pg.wait_for_timeout(1200)
         ennen = await pg.evaluate("Seuranta.list().length")
-        await pg.click("[data-c=valmis]"); await pg.wait_for_timeout(1800)
+        await pg.click('[data-c="laite"]'); await pg.wait_for_timeout(700)
+        # K5: napautus avaa seurantalaitteen ikkunan (MIR-numero), kuva siirtyy laitteelle
+        check("napautus avaa seurantalaitteen ikkunan", await pg.locator(".k-laite [data-nro]").count() == 1)
+        await pg.fill(".k-laite [data-nro]", "7"); await pg.click(".k-laite [data-close]"); await pg.wait_for_timeout(1800)
+        check("laitteen jälkeen jatketaan havainnoilla", await pg.locator(".cam.mode-hav").count() == 1 or await pg.locator(".cam.mode-laite").count() == 0)
         check("Valmis Mittalaite-tilassa lisää laitteen olosuhdeseurantaan", await pg.evaluate("Seuranta.list().length") == ennen + 1 and await pg.evaluate("Seuranta.list().slice(-1)[0].nro") == 7)
         check("mittalaitteen kuva opetti seurannan", await pg.evaluate("Kuvatunnistus.maarat().seuranta") >= 4, await pg.evaluate("JSON.stringify(Kuvatunnistus.maarat())"))
 
         # ---------- 4) Mittalaite-tila suoraan kamerasta ----------
         await pg.goto(U + "#/k/" + kid + "/kuvaus?laite=1&tila=" + t110); await pg.wait_for_timeout(1300)
         check("kamera aukeaa Mittalaite-tilassa (?laite=1)", await pg.locator(".cam.mode-laite").count() == 1)
-        check("välilehti Mittalaite näkyy", await pg.locator('.cam-mode [data-mode="laite"]').count() == 1)
+        check("kuvatyyppi Seuranta näkyy", await pg.locator('[data-tyypit] [data-tyyppi="laite"]').count() == 1)
         await pg.screenshot(path=OUT + "/k39_03_mittalaite_tila.png")
-        await pg.click("[data-c=shot]"); await pg.wait_for_timeout(900)
-        await pg.fill("[data-text]", "Loggeri 8 kaapin päälle"); await pg.wait_for_timeout(1000)
         ennen = await pg.evaluate("Seuranta.list().length")
-        await pg.click("[data-c=valmis]"); await pg.wait_for_timeout(900)
+        await pg.click("[data-c=shot]"); await pg.wait_for_timeout(900)
+        await pg.fill(".k-laite [data-nro]", "8"); await pg.click(".k-laite [data-close]"); await pg.wait_for_timeout(1200)
         jt = await pg.inner_text("body")
         await pg.screenshot(path=OUT + "/k39_05_laite_lisatty.png")
         check("laite lisätty ilman sanaa olosuhdeseuranta", await pg.evaluate("Seuranta.list().length") == ennen + 1)
-        check("ilmoitus ja + Seuraava laite", "Mittalaite" in jt and "seuraava laite" in jt.lower(), [l for l in jt.split("\n") if "laite" in l.lower()][:4])
+        check("ilmoitus: MIR8 lisätty olosuhdeseurantaan", "MIR8" in jt or "lisätty olosuhdeseurantaan" in jt, [l for l in jt.split("\n") if "laite" in l.lower() or "MIR" in l][:4])
 
         # ---------- 5) Täydennä tiedot: tekstin korjaus tunnistetaan ----------
         await kamera(); await pg.fill("[data-text]", "Kuva otettu ulkoseinästä"); await pg.wait_for_timeout(1500)

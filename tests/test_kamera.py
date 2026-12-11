@@ -1,5 +1,6 @@
 """Kamera: Sanele / Ota kuva / Valmis, Kumoa, puhekomennot, Muista-rivi, AKK ilman valintoja.
 Ajo: python3 tests/test_kamera.py"""
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from k5yhteensopivuus import asenna
 import asyncio, subprocess, sys, time, os
 from playwright.async_api import async_playwright
 T=os.path.dirname(os.path.abspath(__file__)); JUURI=os.path.dirname(T); OUT=T+"/kuvat"; os.makedirs(OUT,exist_ok=True)
@@ -22,7 +23,7 @@ async def main():
     ctx=await b.new_context(viewport={"width":390,"height":844},service_workers="block",permissions=["camera"])
     # Kuvista oppiminen pois: testin kamerakuvat ovat identtisiä (kuvat: test_k39, test_k310)
     await ctx.add_init_script("try{if(!sessionStorage.getItem('x')){localStorage.clear();localStorage.setItem('ks.ohje.kuvaus','1');localStorage.setItem('ks.asetukset',JSON.stringify({'kuva.oppi':false}));sessionStorage.setItem('x','1')}}catch(e){}")
-    pg=await ctx.new_page(); pg.on("pageerror",lambda e:errs.append(str(e)))
+    pg=await ctx.new_page(); asenna(pg); pg.on("pageerror",lambda e:errs.append(str(e)))
     await pg.goto(U); await pg.wait_for_timeout(600); await pg.click("[data-login]"); await pg.wait_for_timeout(600)
     await pg.evaluate("Asetukset.set('pv.milloin','ei')")
     kid=await pg.evaluate("""async()=>{const k=App.Model.newKohde({nimi:'Kameratalo'});
@@ -32,9 +33,10 @@ async def main():
     await pg.evaluate(FAKE)
     await pg.goto(U+"#/k/"+kid+"/kuvaus"); await pg.wait_for_timeout(1500)
     check("kamera käynnissä", await pg.evaluate("!!Camera.stream"))
-    alapalkki=await pg.inner_text(".cam-bottom")
-    check("kolme painiketta: Sanele, Ota kuva, Valmis", all(x in alapalkki for x in ["Sanele","Ota kuva","Valmis"]), alapalkki)
-    check("paluu: Kohde", "Kohde" in await pg.inner_text(".cam-paluu"))
+    # K5: alareunassa Kirjoita / sanele, suljin ja Uusi kirjaus; vasemmassa yläkulmassa paluu kohteeseen
+    alapalkki=await pg.inner_text(".k-napit")
+    check("alareuna: Kirjoita / sanele, suljin, Uusi kirjaus", "Kirjoita / sanele" in alapalkki and "Uusi kirjaus" in alapalkki and await pg.locator("[data-c=shot]").count()==1, alapalkki)
+    check("paluu kohteeseen", "kohteeseen" in (await pg.get_attribute(".cam-paluu","aria-label") or ""))
     await pg.click("[data-c=shot]"); await pg.wait_for_timeout(1200)
     check("kuva otettu", await pg.evaluate("(App.S.havainnot.slice(-1)[0]||{kuvat:[]}).kuvat.length")==1)
     check("Kumoa-ilmoitus", await pg.locator("#toast .toast-act").count()==1)

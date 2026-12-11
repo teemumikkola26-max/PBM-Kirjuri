@@ -1,4 +1,5 @@
 """Kohdesivu, alapalkki ja Sanelu-painike (testipalvelin, pilvi = testi). Ajo: python3 tests/test_kohdesivu_sanelu.py"""
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from k5yhteensopivuus import asenna
 import asyncio, subprocess, sys, time, json, os, zipfile, urllib.request
 from playwright.async_api import async_playwright
 T=os.path.dirname(os.path.abspath(__file__)); JUURI=os.path.dirname(T); OUT=T+"/kuvat"; os.makedirs(OUT,exist_ok=True)
@@ -17,7 +18,7 @@ async def main():
     b=await p.chromium.launch(); errs=[]
     ctx=await b.new_context(viewport={"width":390,"height":844},device_scale_factor=2,service_workers="block")
     await ctx.add_init_script("try{if(!sessionStorage.getItem('x')){localStorage.clear();localStorage.setItem('ks.ohje.kuvaus','1');sessionStorage.setItem('x','1')}}catch(e){}")
-    pg=await ctx.new_page(); pg.on("pageerror",lambda e:errs.append(str(e)))
+    pg=await ctx.new_page(); asenna(pg); pg.on("pageerror",lambda e:errs.append(str(e)))
     await pg.goto(U); await pg.wait_for_timeout(600); await pg.click("[data-login]"); await pg.wait_for_timeout(600)
     kid=await pg.evaluate("""async()=>{const k=App.Model.newKohde({nimi:'Testikoulu'});k.pilvi=true;
       k.kerrokset=[{id:'e1',nimi:'1. krs'}];k.tilat=[{id:'t120',kerrosId:'e1',tunnus:'120',nimi:'Luokka'},{id:'t121',kerrosId:'e1',tunnus:'121',nimi:'Käytävä'}];
@@ -31,7 +32,7 @@ async def main():
       App.S.kohde.muistiinpanot=[{id:'m1',teksti:'Huollon mukaan IV-kone pysähtyy viikonloppuisin.',sijainti:null,luotu:Date.now(),muokattu:Date.now()}];await App.Model.saveKohde();}""")
     await pg.goto(U+"#/x"); await pg.goto(U+"#/k/"+kid); await pg.wait_for_timeout(900)
     txt=await pg.inner_text("body")   # K4: Uusi kirjaus on alapalkissa
-    for s in ["Raportti","Uusi kirjaus","Tutkimussuunnitelma","Muistiinpanot","Pohjakuva","Viimeistele ja tee raportti","Lisää toimintoja"]:
+    for s in ["Raportti","Uusi kirjaus","Tutkimussuunnitelma","Muistiinpanot","Pohjakuva","Purku ja raportti","Lisää toimintoja"]:
       check("osio "+s, s in txt)
     check("alapalkki 3", await pg.locator(".kalapalkki .ka-btn").count()==3)
     check("pilleri", await pg.locator("[data-syncpill]").count()==1, await pg.inner_text("[data-syncpill]"))

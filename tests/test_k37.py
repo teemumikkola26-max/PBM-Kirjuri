@@ -1,4 +1,5 @@
 """K3.7: selkeytetty kohdesivu ja kirjausnäkymä. Ajo: python3 tests/test_k37.py [lahtotiedot.zip]"""
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from k5yhteensopivuus import asenna
 import asyncio, subprocess, sys, time, os
 from playwright.async_api import async_playwright
 T = os.path.dirname(os.path.abspath(__file__)); JUURI = os.path.dirname(T); OUT = T + "/kuvat"; os.makedirs(OUT, exist_ok=True)
@@ -15,7 +16,7 @@ async def main():
         b = await p.chromium.launch(args=["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"]); errs = []
         ctx = await b.new_context(viewport={"width": 390, "height": 844}, service_workers="block", permissions=["camera"])
         await ctx.add_init_script("try{if(!sessionStorage.getItem('x')){localStorage.clear();localStorage.setItem('ks.ohje.kuvaus','1');localStorage.setItem('ks_tutkija','Testi Tutkija');sessionStorage.setItem('x','1')}}catch(e){}")
-        pg = await ctx.new_page(); pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg = await ctx.new_page(); asenna(pg); pg.on("pageerror", lambda e: errs.append(str(e)))
         await pg.goto(U); await pg.wait_for_timeout(900)
         await pg.click('[data-act="newKohde"]'); await pg.wait_for_timeout(500)
         async with pg.expect_file_chooser() as fc:

@@ -1,5 +1,6 @@
 """Kirjausnäkymä: kuvat ja sijainti ylhäällä, yksi teksti, Raporttia varten vielä (vain puuttuvat), Ei tiedossa, tallennus aina.
 Ajo: python3 tests/test_kirjausnakyma.py"""
+import os as _os, sys as _sys; _sys.path.insert(0, _os.path.dirname(_os.path.abspath(__file__))); from k5yhteensopivuus import asenna
 import asyncio, subprocess, sys, time, os
 from playwright.async_api import async_playwright
 T=os.path.dirname(os.path.abspath(__file__)); JUURI=os.path.dirname(T); OUT=T+"/kuvat"; os.makedirs(OUT,exist_ok=True)
@@ -17,7 +18,7 @@ async def main():
     b=await p.chromium.launch(); errs=[]
     ctx=await b.new_context(viewport={"width":390,"height":844},device_scale_factor=2,service_workers="block")
     await ctx.add_init_script("try{if(!sessionStorage.getItem('x')){localStorage.clear();localStorage.setItem('ks.ohje.kuvaus','1');sessionStorage.setItem('x','1')}}catch(e){}")
-    pg=await ctx.new_page(); pg.on("pageerror",lambda e:errs.append(str(e)))
+    pg=await ctx.new_page(); asenna(pg); pg.on("pageerror",lambda e:errs.append(str(e)))
     await pg.goto(U); await pg.wait_for_timeout(600); await pg.click("[data-login]"); await pg.wait_for_timeout(600)
     await pg.evaluate(FAKE)
     hid=await pg.evaluate("""async()=>{const k=App.Model.newKohde({nimi:'Testitalo'});
